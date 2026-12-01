@@ -8,10 +8,11 @@ Database setup is in the `supabase/` folder. Create a Supabase project, then in 
 
 1. `supabase/1 - setup/01_schema.sql`
 2. `supabase/1 - setup/02_seed.sql`
-3. `supabase/2 - users/03_seed_master_admin.sql`
-4. `supabase/2 - users/04_seed_admin.sql`
-5. `supabase/2 - users/05_seed_hr.sql`
-6. `supabase/2 - users/06_seed_driver.sql`
+3. `supabase/1 - setup/03_storage.sql`
+4. `supabase/2 - users/04_seed_master_admin.sql`
+5. `supabase/2 - users/05_seed_admin.sql`
+6. `supabase/2 - users/06_seed_hr.sql`
+7. `supabase/2 - users/07_seed_driver.sql`
 
 `supabase/README.md` describes what each file inserts and lists the placeholder account emails and passwords.
 

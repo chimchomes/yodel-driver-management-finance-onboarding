@@ -1,4 +1,4 @@
--- Local/dev seed: one hr user, end to end.
+-- Local/dev seed: one admin user, end to end.
 -- Change the email and password below before you run this file.
 -- Do not run these values on a live or production project.
 -- The password is stored only in this file.
@@ -12,20 +12,20 @@
 -- password, identity, role, or profile.
 --
 -- What this file inserts, in order:
---   1. One confirmed auth user (hr).
+--   1. One confirmed auth user (admin).
 --   2. One email identity for that user, so password login can work.
---   3. One public.user_roles row: hr on the sample tenant.
+--   3. One public.user_roles row: admin on the sample tenant.
 --   4. One public.staff_profiles row for that user.
 --
 -- Fixed ids:
---   hr user      66666666-6666-4666-8666-666666666661
---   hr identity  66666666-6666-4666-8666-666666666662
---   user_roles   66666666-6666-4666-8666-666666666663
+--   admin user      55555555-5555-4555-8555-555555555551
+--   admin identity  55555555-5555-4555-8555-555555555552
+--   user_roles      55555555-5555-4555-8555-555555555553
 --
 -- Run this as a role that bypasses RLS and can write the auth schema.
 -- Do not run it as anon or authenticated.
 --
--- Auth insert follows the GoTrue pattern in supabase/03_seed_master_admin.sql:
+-- Auth insert follows the GoTrue pattern in supabase/2 - users/04_seed_master_admin.sql:
 -- extensions.crypt / gen_salt('bf'), email_confirmed_at set, confirmed_at
 -- and auth.identities.email not written (generated on current GoTrue).
 -- auth.users.role is the JWT role 'authenticated', not the app role.
@@ -59,17 +59,17 @@ INSERT INTO auth.users (
 )
 SELECT
     '00000000-0000-0000-0000-000000000000',
-    '66666666-6666-4666-8666-666666666661',
+    '55555555-5555-4555-8555-555555555551',
     'authenticated',
     'authenticated',
-    'hr@example.com',
-    extensions.crypt('ChangeMe-HR-1', extensions.gen_salt('bf')),
+    'admin@example.com',
+    extensions.crypt('ChangeMe-Admin-1', extensions.gen_salt('bf')),
     now(),
     '{"provider":"email","providers":["email"]}'::jsonb,
     jsonb_build_object(
-        'full_name', 'Sample HR',
+        'full_name', 'Sample Admin',
         'first_name', 'Sample',
-        'surname', 'HR',
+        'surname', 'Admin',
         'requires_password_change', true
     ),
     now(),
@@ -88,7 +88,7 @@ SELECT
 WHERE NOT EXISTS (
     SELECT 1
     FROM auth.users
-    WHERE id = '66666666-6666-4666-8666-666666666661'
+    WHERE id = '55555555-5555-4555-8555-555555555551'
 );
 
 INSERT INTO auth.identities (
@@ -101,12 +101,12 @@ INSERT INTO auth.identities (
     updated_at
 )
 SELECT
-    '66666666-6666-4666-8666-666666666662',
-    '66666666-6666-4666-8666-666666666661',
-    '66666666-6666-4666-8666-666666666661',
+    '55555555-5555-4555-8555-555555555552',
+    '55555555-5555-4555-8555-555555555551',
+    '55555555-5555-4555-8555-555555555551',
     jsonb_build_object(
-        'sub', '66666666-6666-4666-8666-666666666661',
-        'email', 'hr@example.com',
+        'sub', '55555555-5555-4555-8555-555555555551',
+        'email', 'admin@example.com',
         'email_verified', true,
         'phone_verified', false
     ),
@@ -116,7 +116,7 @@ SELECT
 WHERE NOT EXISTS (
     SELECT 1
     FROM auth.identities
-    WHERE user_id = '66666666-6666-4666-8666-666666666661'
+    WHERE user_id = '55555555-5555-4555-8555-555555555551'
       AND provider = 'email'
 );
 
@@ -124,7 +124,7 @@ WHERE NOT EXISTS (
 -- Role on the sample tenant, then the staff profile.
 --
 -- ensure_staff_profile_trigger fires after this user_roles insert because
--- the role is hr, and it may insert staff_profiles from auth metadata.
+-- the role is admin, and it may insert staff_profiles from auth metadata.
 -- The explicit insert below does not rely on that trigger. user_id is the
 -- primary key (profiles_pkey), so ON CONFLICT (user_id) DO NOTHING is safe
 -- when the trigger already wrote the row.
@@ -135,9 +135,9 @@ WHERE NOT EXISTS (
 
 INSERT INTO public.user_roles (id, user_id, role, tenant_id)
 VALUES (
-    '66666666-6666-4666-8666-666666666663',
-    '66666666-6666-4666-8666-666666666661',
-    'hr'::public.app_role,
+    '55555555-5555-4555-8555-555555555553',
+    '55555555-5555-4555-8555-555555555551',
+    'admin'::public.app_role,
     '22222222-2222-4222-8222-222222222222'
 )
 ON CONFLICT (user_id, role) DO NOTHING;
@@ -151,11 +151,11 @@ INSERT INTO public.staff_profiles (
     tenant_id
 )
 VALUES (
-    '66666666-6666-4666-8666-666666666661',
-    'hr@example.com',
+    '55555555-5555-4555-8555-555555555551',
+    'admin@example.com',
     'Sample',
-    'HR',
-    'Sample HR',
+    'Admin',
+    'Sample Admin',
     '22222222-2222-4222-8222-222222222222'
 )
 ON CONFLICT (user_id) DO NOTHING;

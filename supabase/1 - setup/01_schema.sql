@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict hBLTMsgB62sbcccF9uXTsEXb31AJUORyvDVAo51006sdITdygMThtkRddpbbMlt
+-- \restrict hBLTMsgB62sbcccF9uXTsEXb31AJUORyvDVAo51006sdITdygMThtkRddpbbMlt
 
 -- Dumped from database version 17.6
 -- Dumped by pg_dump version 17.9
@@ -23,7 +23,7 @@ SET row_security = off;
 -- Name: public; Type: SCHEMA; Schema: -; Owner: -
 --
 
-CREATE SCHEMA public;
+-- CREATE SCHEMA public;
 
 
 --
@@ -3329,5 +3329,5 @@ CREATE POLICY weekly_pay_driver_read ON public."WEEKLY_PAY" FOR SELECT USING ((p
 -- PostgreSQL database dump complete
 --
 
-\unrestrict hBLTMsgB62sbcccF9uXTsEXb31AJUORyvDVAo51006sdITdygMThtkRddpbbMlt
+-- \unrestrict hBLTMsgB62sbcccF9uXTsEXb31AJUORyvDVAo51006sdITdygMThtkRddpbbMlt
 

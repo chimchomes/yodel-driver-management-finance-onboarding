@@ -33,7 +33,7 @@
 -- Run this as a role that bypasses RLS and can write the auth schema.
 -- Do not run it as anon or authenticated.
 --
--- Auth insert follows the GoTrue pattern in supabase/03_seed_master_admin.sql:
+-- Auth insert follows the GoTrue pattern in supabase/2 - users/04_seed_master_admin.sql:
 -- extensions.crypt / gen_salt('bf'), email_confirmed_at set, confirmed_at
 -- and auth.identities.email not written (generated on current GoTrue).
 -- auth.users.role is the JWT role 'authenticated', not the app role.

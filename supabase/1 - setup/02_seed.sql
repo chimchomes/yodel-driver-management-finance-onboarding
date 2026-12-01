@@ -3,10 +3,10 @@
 -- (supabase/02_seed.sql), then the user scripts. This file does not create
 -- the app_role enum, tenant statuses, or other schema.
 -- Users are created by the separate scripts:
---   supabase/03_seed_master_admin.sql
---   supabase/04_seed_admin.sql
---   supabase/05_seed_hr.sql
---   supabase/06_seed_driver.sql
+--   supabase/2 - users/04_seed_master_admin.sql
+--   supabase/2 - users/05_seed_admin.sql
+--   supabase/2 - users/06_seed_hr.sql
+--   supabase/2 - users/07_seed_driver.sql
 -- Run this file before those scripts. They reference the sample tenant
 -- inserted below.
 --
