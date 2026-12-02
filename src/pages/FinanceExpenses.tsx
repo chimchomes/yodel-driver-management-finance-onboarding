@@ -20,7 +20,7 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 import {
-  ArrowLeft, Plus, Loader2, Receipt, Upload, ExternalLink, PoundSterling,
+  ArrowLeft, Plus, Loader2, Receipt, ExternalLink, PoundSterling, Pencil,
 } from "lucide-react";
 import { format } from "date-fns";
 import { useListPagination } from "@/hooks/useListPagination";
@@ -71,6 +71,8 @@ const FinanceExpenses = () => {
   const [loading, setLoading] = useState(true);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
+  const [fileInputKey, setFileInputKey] = useState(0);
 
   // Form state
   const [formCategory, setFormCategory] = useState("");
@@ -115,9 +117,33 @@ const FinanceExpenses = () => {
     setFormReclaimable(false);
     setFormDate(format(new Date(), "yyyy-MM-dd"));
     setFormFile(null);
+    setEditingExpense(null);
+    setFileInputKey((key) => key + 1);
   };
 
-  const handleAddExpense = async () => {
+  const openCreateDialog = () => {
+    resetForm();
+    setDialogOpen(true);
+  };
+
+  const openEditDialog = (expense: Expense) => {
+    setEditingExpense(expense);
+    setFormCategory(expense.category || "");
+    setFormAmount(expense.amount == null ? "" : String(expense.amount));
+    setFormDescription(expense.description || "");
+    setFormReclaimable(!!expense.reclaimable_vat);
+    setFormDate(expense.date ? String(expense.date).slice(0, 10) : format(new Date(), "yyyy-MM-dd"));
+    setFormFile(null);
+    setFileInputKey((key) => key + 1);
+    setDialogOpen(true);
+  };
+
+  const handleDialogOpenChange = (open: boolean) => {
+    setDialogOpen(open);
+    if (!open) resetForm();
+  };
+
+  const handleSaveExpense = async () => {
     if (!formCategory || !formAmount || !formDate) {
       toast({
         title: "Missing fields",
@@ -139,21 +165,25 @@ const FinanceExpenses = () => {
 
     setSubmitting(true);
     try {
-      const {
-        data: { user },
-        error: userErr,
-      } = await supabase.auth.getUser();
-      if (userErr) throw userErr;
-      if (!user) throw new Error("User not authenticated");
-
       // Calculate VAT (20%) if reclaimable
       const vatAmount = formReclaimable ? parseFloat((amount * 0.2).toFixed(2)) : 0;
 
-      // Upload receipt if provided
-      let receiptUrl: string | null = null;
-      if (formFile) {
+      // Keep the existing receipt unless a new file is chosen.
+      let receiptUrl: string | null = editingExpense?.receipt_url ?? null;
+      let userId: string | null = null;
+      if (formFile || !editingExpense) {
+        const {
+          data: { user },
+          error: userErr,
+        } = await supabase.auth.getUser();
+        if (userErr) throw userErr;
+        if (!user) throw new Error("User not authenticated");
+        userId = user.id;
+      }
+
+      if (formFile && userId) {
         const fileExt = formFile.name.split(".").pop() || "pdf";
-        const fileName = `expenses/${user.id}/${Date.now()}.${fileExt}`;
+        const fileName = `expenses/${userId}/${Date.now()}.${fileExt}`;
 
         const { error: uploadError } = await supabase.storage
           .from("delivery-files")
@@ -166,31 +196,45 @@ const FinanceExpenses = () => {
         receiptUrl = urlData.publicUrl;
       }
 
-      // Insert expense
-      const { error: insertError } = await supabase
-        .from("internal_expenses")
-        .insert({
-          category: formCategory,
-          amount,
-          description: formDescription,
-          reclaimable_vat: formReclaimable,
-          vat_amount: vatAmount,
-          date: formDate,
-          receipt_url: receiptUrl,
-          status: "Submitted",
-          created_by: user.id,
-        });
+      const expenseFields = {
+        category: formCategory,
+        amount,
+        description: formDescription,
+        reclaimable_vat: formReclaimable,
+        vat_amount: vatAmount,
+        date: formDate,
+        receipt_url: receiptUrl,
+      };
 
-      if (insertError) throw insertError;
+      if (editingExpense) {
+        const { error: updateError } = await supabase
+          .from("internal_expenses")
+          .update({ ...expenseFields, updated_at: new Date().toISOString() })
+          .eq("id", editingExpense.id);
+        if (updateError) throw updateError;
 
-      toast({ title: "Expense added", description: "The expense has been recorded." });
+        toast({ title: "Expense updated", description: "The expense has been saved." });
+      } else {
+        if (!userId) throw new Error("User not authenticated");
+        const { error: insertError } = await supabase
+          .from("internal_expenses")
+          .insert({
+            ...expenseFields,
+            status: "Submitted",
+            created_by: userId,
+          });
+        if (insertError) throw insertError;
+
+        toast({ title: "Expense added", description: "The expense has been recorded." });
+      }
+
       setDialogOpen(false);
       resetForm();
       await loadExpenses();
     } catch (err: any) {
-      console.error("Error adding expense:", err);
+      console.error("Error saving expense:", err);
       toast({
-        title: "Error adding expense",
+        title: editingExpense ? "Error updating expense" : "Error adding expense",
         description: err.message,
         variant: "destructive",
       });
@@ -254,6 +298,11 @@ const FinanceExpenses = () => {
     .filter((e) => !e.reclaimable_vat)
     .reduce((s, e) => s + Number(e.amount), 0);
 
+  const categoryOptions =
+    formCategory && !EXPENSE_CATEGORIES.includes(formCategory)
+      ? [formCategory, ...EXPENSE_CATEGORIES]
+      : EXPENSE_CATEGORIES;
+
   return (
     <AuthGuard allowedRoles={["admin", "finance"]}>
       <div className="min-h-screen bg-background p-6">
@@ -273,7 +322,7 @@ const FinanceExpenses = () => {
                 </p>
               </div>
             </div>
-            <Button onClick={() => setDialogOpen(true)}>
+            <Button onClick={openCreateDialog}>
               <Plus className="w-4 h-4 mr-2" /> Add Expense
             </Button>
           </div>
@@ -363,7 +412,7 @@ const FinanceExpenses = () => {
                         <TableHead className="text-right">VAT Amount</TableHead>
                         <TableHead>Receipt</TableHead>
                         <TableHead>Status</TableHead>
-                        <TableHead>Action</TableHead>
+                        <TableHead>Actions</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -393,14 +442,15 @@ const FinanceExpenses = () => {
                           </TableCell>
                           <TableCell>
                             {expense.receipt_url ? (
-                              <a
-                                href={expense.receipt_url}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="text-primary hover:underline inline-flex items-center gap-1"
-                              >
-                                View <ExternalLink className="h-3 w-3" />
-                              </a>
+                              <Button variant="ghost" size="sm" asChild>
+                                <a
+                                  href={expense.receipt_url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                >
+                                  View <ExternalLink className="h-3 w-3 ml-1" />
+                                </a>
+                              </Button>
                             ) : (
                               <span className="text-muted-foreground">-</span>
                             )}
@@ -414,15 +464,25 @@ const FinanceExpenses = () => {
                             </Badge>
                           </TableCell>
                           <TableCell>
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => handleToggleStatus(expense)}
-                            >
-                              {expense.status === "Submitted"
-                                ? "Mark Claimed"
-                                : "Mark Submitted"}
-                            </Button>
+                            <div className="flex items-center gap-1">
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => openEditDialog(expense)}
+                              >
+                                <Pencil className="h-3 w-3 mr-1" />
+                                Edit
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => handleToggleStatus(expense)}
+                              >
+                                {expense.status === "Submitted"
+                                  ? "Mark Claimed"
+                                  : "Mark Submitted"}
+                              </Button>
+                            </div>
                           </TableCell>
                         </TableRow>
                       ))}
@@ -443,12 +503,14 @@ const FinanceExpenses = () => {
           </Card>
 
           {/* Add Expense Dialog */}
-          <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-            <DialogContent className="max-w-lg">
+          <Dialog open={dialogOpen} onOpenChange={handleDialogOpenChange}>
+            <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto">
               <DialogHeader>
-                <DialogTitle>Add New Expense</DialogTitle>
+                <DialogTitle>{editingExpense ? "Edit Expense" : "Add New Expense"}</DialogTitle>
                 <DialogDescription>
-                  Record a new internal expense. If reclaimable, VAT is auto-calculated at 20%.
+                  {editingExpense
+                    ? "Update this expense. Choose a new receipt only if you want to replace the current one."
+                    : "Record a new internal expense. If reclaimable, VAT is auto-calculated at 20%."}
                 </DialogDescription>
               </DialogHeader>
 
@@ -461,7 +523,7 @@ const FinanceExpenses = () => {
                       <SelectValue placeholder="Select category" />
                     </SelectTrigger>
                     <SelectContent>
-                      {EXPENSE_CATEGORIES.map((cat) => (
+                      {categoryOptions.map((cat) => (
                         <SelectItem key={cat} value={cat}>
                           {cat}
                         </SelectItem>
@@ -533,23 +595,35 @@ const FinanceExpenses = () => {
 
                 {/* Receipt Upload */}
                 <div className="space-y-2">
-                  <Label>Receipt Upload</Label>
-                  <div className="flex items-center gap-3">
-                    <Input
-                      type="file"
-                      accept=".pdf,.jpg,.jpeg,.png,.gif,.webp"
-                      onChange={(e) =>
-                        setFormFile(e.target.files?.[0] || null)
-                      }
-                      className="flex-1"
-                    />
-                    {formFile && (
-                      <Badge variant="outline">
-                        <Upload className="h-3 w-3 mr-1" />
-                        {formFile.name}
-                      </Badge>
-                    )}
-                  </div>
+                  <Label>{editingExpense ? "Replace receipt" : "Receipt Upload"}</Label>
+                  {editingExpense?.receipt_url && (
+                    <Button variant="outline" size="sm" asChild>
+                      <a
+                        href={editingExpense.receipt_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        View current receipt <ExternalLink className="h-3 w-3 ml-1" />
+                      </a>
+                    </Button>
+                  )}
+                  <Input
+                    key={fileInputKey}
+                    type="file"
+                    accept=".pdf,.jpg,.jpeg,.png,.gif,.webp"
+                    onChange={(e) =>
+                      setFormFile(e.target.files?.[0] || null)
+                    }
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    {formFile
+                      ? editingExpense
+                        ? "The selected file will replace the current receipt when you save."
+                        : "This file will be saved with the expense."
+                      : editingExpense?.receipt_url
+                        ? "Leave this empty to keep the current receipt."
+                        : "Optional. PDF or image."}
+                  </p>
                 </div>
               </div>
 
@@ -563,13 +637,10 @@ const FinanceExpenses = () => {
                 >
                   Cancel
                 </Button>
-                <Button onClick={handleAddExpense} disabled={submitting}>
-                  {submitting ? (
-                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                  ) : (
-                    <Plus className="w-4 h-4 mr-2" />
-                  )}
-                  Add Expense
+                <Button onClick={handleSaveExpense} disabled={submitting}>
+                  {submitting && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+                  {!submitting && !editingExpense && <Plus className="w-4 h-4 mr-2" />}
+                  {editingExpense ? "Update" : "Add Expense"}
                 </Button>
               </DialogFooter>
             </DialogContent>

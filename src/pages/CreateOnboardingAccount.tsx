@@ -46,13 +46,38 @@ export default function CreateOnboardingAccount() {
         throw new Error(detail);
       }
 
+      const loginState = { email: data.email, first_name: data.first_name, surname: data.surname };
+
       if (fnData?.exists) {
         toast({ title: "Account already exists", description: "You can log in now." });
-      } else {
-        toast({ title: "Account created", description: "You can log in with your password." });
+        navigate("/onboarding-login", { state: loginState });
+        return;
       }
 
-      navigate("/onboarding-login", { state: { email: data.email, first_name: data.first_name, surname: data.surname } });
+      const { data: signInData, error: signInError } = await supabase.auth.signInWithPassword({
+        email: data.email,
+        password: data.password,
+      });
+
+      if (signInError || !signInData?.user) {
+        toast({
+          title: "Sign in failed",
+          description: signInError?.message || "Account was created. Please log in to continue.",
+          variant: "destructive",
+        });
+        navigate("/onboarding-login", { state: loginState });
+        return;
+      }
+
+      // This page has no password-change UI. New accounts are created with
+      // requires_password_change false, so they go straight to the form.
+      if (signInData.user.user_metadata?.requires_password_change) {
+        navigate("/onboarding-login", { state: loginState });
+        return;
+      }
+
+      toast({ title: "Account created", description: "Continue your onboarding application." });
+      navigate("/onboarding?autoload=true");
     } catch (error: any) {
       console.error("Account creation error:", error);
       toast({ title: "Account creation failed", description: error?.message || "An error occurred. Please try again.", variant: "destructive" });

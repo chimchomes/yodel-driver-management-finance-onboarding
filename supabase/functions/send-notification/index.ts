@@ -51,9 +51,12 @@ serve(async (req) => {
       .select('role, tenant_id')
       .eq('user_id', caller.id);
     const callerRoles = (roleRows || []).map((r) => String(r.role));
-    const callerTenantId = (roleRows || []).find((r) => r.tenant_id)?.tenant_id;
+    const callerTenantId = (roleRows || []).find((r) => r.tenant_id)?.tenant_id ?? null;
     if (callerRoles.length === 0) {
       return new Response(JSON.stringify({ error: "User has no role assigned" }), { headers: { ...corsHeaders, "Content-Type": "application/json" }, status: 403 });
+    }
+    if (!callerTenantId) {
+      return new Response(JSON.stringify({ error: "Caller has no tenant" }), { headers: { ...corsHeaders, "Content-Type": "application/json" }, status: 403 });
     }
 
     const hasRole = (role: string) => callerRoles.includes(role);
@@ -95,7 +98,7 @@ serve(async (req) => {
     // Enforce recipient role constraints dynamically
     const { data: recRoles, error: recRolesError } = await supabase
       .from('user_roles')
-      .select('user_id, role')
+      .select('user_id, role, tenant_id')
       .in('user_id', recipients);
     
     if (recRolesError) {
@@ -104,10 +107,17 @@ serve(async (req) => {
     }
     
     const roleMap = new Map<string, string[]>();
+    const tenantMap = new Map<string, string[]>();
     (recRoles || []).forEach(r => {
-      const arr = roleMap.get(r.user_id as string) || [];
+      const userId = r.user_id as string;
+      const arr = roleMap.get(userId) || [];
       arr.push(r.role as string);
-      roleMap.set(r.user_id as string, arr);
+      roleMap.set(userId, arr);
+      if (r.tenant_id) {
+        const tenants = tenantMap.get(userId) || [];
+        tenants.push(r.tenant_id as string);
+        tenantMap.set(userId, tenants);
+      }
     });
     
     // Log for debugging
@@ -132,6 +142,7 @@ serve(async (req) => {
     const driverAllowedRoles = ['admin', 'hr', 'finance'];
     const sanitizedRecipients = recipients.filter((rid) => {
       const roles = roleMap.get(rid) || [];
+      const tenantIds = tenantMap.get(rid) || [];
       
       // Rule 7: No one can message themselves (already filtered above, but double-check)
       if (rid === caller.id) {
@@ -139,7 +150,14 @@ serve(async (req) => {
         return false;
       }
 
-      // Rule 3: Admin can message all (including users with no roles)
+      // Dropdown picks and pasted ids must belong to the caller's tenant.
+      // Role checks below are unchanged and still run for same-tenant recipients.
+      if (!tenantIds.includes(callerTenantId)) {
+        console.log(`Recipient ${rid} is outside caller tenant - filtering out`);
+        return false;
+      }
+
+      // Rule 3: Admin can message anyone in the same tenant
       if (isAdmin) {
         console.log(`Admin: Allowing recipient ${rid} with roles: [${roles.join(', ') || 'none'}]`);
         return true; // Admin can message everyone, even if they have no roles
@@ -201,14 +219,20 @@ serve(async (req) => {
       // Check why recipients were filtered out
       const recipientsWithNoRoles = recipients.filter(rid => (roleMap.get(rid) || []).length === 0);
       const recipientsWithOnboarding = recipients.filter(rid => (roleMap.get(rid) || []).includes('onboarding'));
+      const recipientsOutsideTenant = recipients.filter(rid => !(tenantMap.get(rid) || []).includes(callerTenantId));
       
       let errorMsg = "No valid recipients. ";
       
       if (recipientsWithNoRoles.length > 0) {
         errorMsg += `${recipientsWithNoRoles.length} recipient(s) have no roles assigned. `;
       }
+      if (recipientsOutsideTenant.length > 0) {
+        errorMsg += `${recipientsOutsideTenant.length} recipient(s) are outside your company. `;
+      }
       
-      if (isAdmin) {
+      if (recipientsOutsideTenant.length === recipients.length) {
+        errorMsg += "Recipients must belong to your company.";
+      } else if (isAdmin) {
         errorMsg += `Admin should be able to message all roles. `;
         if (recipientsWithNoRoles.length > 0) {
           errorMsg += `However, ${recipientsWithNoRoles.length} recipient(s) have no roles assigned. Users must have at least one role to receive messages.`;

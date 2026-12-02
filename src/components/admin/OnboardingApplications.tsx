@@ -72,6 +72,7 @@ export function OnboardingApplications() {
   const [selectedApp, setSelectedApp] = useState<OnboardingSession | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [documentUrls, setDocumentUrls] = useState<Record<string, string>>({});
+  const [revealedDocs, setRevealedDocs] = useState<Record<string, boolean>>({});
   const [loadingDocs, setLoadingDocs] = useState(false);
   const [showRejectDialog, setShowRejectDialog] = useState(false);
   const [rejectingApp, setRejectingApp] = useState<OnboardingSession | null>(null);
@@ -96,6 +97,7 @@ export function OnboardingApplications() {
   }, [tenant?.id, tenantLoading, isMasterAdmin]);
 
   useEffect(() => {
+    setRevealedDocs({});
     const loadDocumentUrls = async () => {
       if (!selectedApp) {
         setDocumentUrls({});
@@ -433,7 +435,70 @@ export function OnboardingApplications() {
 
   const isImagePath = (path?: string) => {
     if (!path) return false;
-    return /\.(png|jpe?g|gif|webp)$/i.test(path);
+    return /\.(png|jpe?g|gif|webp)$/i.test(path.split("?")[0] || path);
+  };
+
+  const fileNameFromPath = (path?: string) => {
+    if (!path) return "";
+    const segment = path.split("?")[0]?.split("/").pop() || path;
+    try {
+      return decodeURIComponent(segment);
+    } catch {
+      return segment;
+    }
+  };
+
+  const sectionTitleClass = "font-semibold border-b pb-2";
+
+  const detailField = (label: string, value?: string | null) => (
+    <div className="space-y-1">
+      <p className="text-xs text-muted-foreground">{label}</p>
+      <p className="text-sm font-medium text-foreground">{value?.trim() ? value : "N/A"}</p>
+    </div>
+  );
+
+  const viewDocument = (field: "license_picture" | "passport_upload" | "photo_upload") => {
+    const path = selectedApp?.[field];
+    const url = documentUrls[field];
+    if (!path || !url) return;
+    if (isImagePath(path)) {
+      setRevealedDocs((current) => ({ ...current, [field]: true }));
+      return;
+    }
+    window.open(url, "_blank", "noopener,noreferrer");
+  };
+
+  const documentField = (
+    field: "license_picture" | "passport_upload" | "photo_upload",
+    label: string,
+  ) => {
+    const path = selectedApp?.[field];
+    const url = documentUrls[field];
+    if (!path) {
+      return (
+        <div className="space-y-1">
+          <p className="text-xs text-muted-foreground">{label}</p>
+          <p className="text-sm text-muted-foreground">Not uploaded</p>
+        </div>
+      );
+    }
+
+    return (
+      <div className="space-y-1">
+        <p className="text-xs text-muted-foreground">{label}</p>
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="text-sm font-medium break-all text-foreground">{fileNameFromPath(path)}</p>
+            <Button type="button" size="sm" variant="outline" onClick={() => viewDocument(field)} disabled={!url}>
+              View
+            </Button>
+          </div>
+          {revealedDocs[field] && url && isImagePath(path) ? (
+            <img src={url} alt={label} className="max-h-40 rounded border" />
+          ) : null}
+        </div>
+      </div>
+    );
   };
 
   if (isLoading) {
@@ -529,108 +594,60 @@ export function OnboardingApplications() {
             </DialogDescription>
           </DialogHeader>
           {selectedApp && (
-            <div className="space-y-4">
-              <div>
-                <h3 className="font-semibold">Personal Information</h3>
-                <p>Name: {selectedApp.full_name || "N/A"}</p>
-                <p>Email: {selectedApp.email}</p>
-                <p>Phone: {selectedApp.contact_phone || "N/A"}</p>
-                <p>Address 1: {selectedApp.address_line_1 || "N/A"}</p>
-                <p>Address 2: {selectedApp.address_line_2 || "N/A"}</p>
-                <p>Address 3: {selectedApp.address_line_3 || "N/A"}</p>
-                <p>Post Code: {selectedApp.post_code || "N/A"}</p>
+            <div className="space-y-6">
+              <div className="space-y-3">
+                <h3 className={sectionTitleClass}>Personal Information</h3>
+                <div className="space-y-3">
+                  {detailField("Name", selectedApp.full_name)}
+                  {detailField("Email", selectedApp.email)}
+                  {detailField("Phone", selectedApp.contact_phone)}
+                  {detailField("Address 1", selectedApp.address_line_1)}
+                  {detailField("Address 2", selectedApp.address_line_2)}
+                  {detailField("Address 3", selectedApp.address_line_3)}
+                  {detailField("Post Code", selectedApp.post_code)}
+                </div>
               </div>
-              <div>
-                <h3 className="font-semibold">License & Right to Work</h3>
-                <p>Drivers License Number: {selectedApp.drivers_license_number || selectedApp.license_number || "N/A"}</p>
-                <p>License Expiry: {selectedApp.license_expiry_date || selectedApp.license_expiry || "N/A"}</p>
-                <p>National Insurance: {selectedApp.national_insurance_number || "N/A"}</p>
-                <p>Passport Number: {selectedApp.passport_number || "N/A"}</p>
-                <p>Passport Expiry: {selectedApp.passport_expiry_date || "N/A"}</p>
+              <div className="space-y-3">
+                <h3 className={sectionTitleClass}>License & Right to Work</h3>
+                <div className="space-y-3">
+                  {detailField("Drivers License Number", selectedApp.drivers_license_number || selectedApp.license_number)}
+                  {detailField("License Expiry", selectedApp.license_expiry_date || selectedApp.license_expiry)}
+                  {detailField("National Insurance", selectedApp.national_insurance_number)}
+                  {detailField("Passport Number", selectedApp.passport_number)}
+                  {detailField("Passport Expiry", selectedApp.passport_expiry_date)}
+                </div>
               </div>
-              <div>
-                <h3 className="font-semibold">Identity & Availability</h3>
-                <p>DVLA Code: {selectedApp.dvla_code || "N/A"}</p>
-                <p>DBS Check: {selectedApp.dbs_check ? "Yes" : "No"}</p>
-                <p>Driver Availability: {selectedApp.driver_availability || "N/A"}</p>
+              <div className="space-y-3">
+                <h3 className={sectionTitleClass}>Identity & Availability</h3>
+                <div className="space-y-3">
+                  {detailField("DVLA Code", selectedApp.dvla_code)}
+                  {detailField("DBS Check", selectedApp.dbs_check ? "Yes" : "No")}
+                  {detailField("Driver Availability", selectedApp.driver_availability)}
+                </div>
               </div>
-              <div>
-                <h3 className="font-semibold">Emergency Contact</h3>
-                <p>Name: {selectedApp.emergency_contact_name || "N/A"}</p>
-                <p>Phone: {selectedApp.emergency_contact_phone || "N/A"}</p>
+              <div className="space-y-3">
+                <h3 className={sectionTitleClass}>Emergency Contact</h3>
+                <div className="space-y-3">
+                  {detailField("Name", selectedApp.emergency_contact_name)}
+                  {detailField("Phone", selectedApp.emergency_contact_phone)}
+                </div>
               </div>
-              <div>
-                <h3 className="font-semibold">Uploaded Documents</h3>
+              <div className="space-y-3">
+                <h3 className={sectionTitleClass}>Uploaded Documents</h3>
                 {loadingDocs && <p className="text-sm text-muted-foreground">Loading document links...</p>}
-                {!loadingDocs && (
-                  <div className="space-y-3">
-                    <div>
-                      <p className="font-medium">License Picture</p>
-                      {documentUrls.license_picture ? (
-                        <div className="space-y-2">
-                          <a href={documentUrls.license_picture} target="_blank" rel="noreferrer" className="text-primary underline">
-                            Open document
-                          </a>
-                          {isImagePath(selectedApp.license_picture) && (
-                            <img
-                              src={documentUrls.license_picture}
-                              alt="License upload"
-                              className="max-h-40 rounded border"
-                            />
-                          )}
-                        </div>
-                      ) : (
-                        <p className="text-sm text-muted-foreground">Not uploaded</p>
-                      )}
-                    </div>
-                    <div>
-                      <p className="font-medium">Passport Upload</p>
-                      {documentUrls.passport_upload ? (
-                        <div className="space-y-2">
-                          <a href={documentUrls.passport_upload} target="_blank" rel="noreferrer" className="text-primary underline">
-                            Open document
-                          </a>
-                          {isImagePath(selectedApp.passport_upload) && (
-                            <img
-                              src={documentUrls.passport_upload}
-                              alt="Passport upload"
-                              className="max-h-40 rounded border"
-                            />
-                          )}
-                        </div>
-                      ) : (
-                        <p className="text-sm text-muted-foreground">Not uploaded</p>
-                      )}
-                    </div>
-                    <div>
-                      <p className="font-medium">Photo Upload</p>
-                      {documentUrls.photo_upload ? (
-                        <div className="space-y-2">
-                          <a href={documentUrls.photo_upload} target="_blank" rel="noreferrer" className="text-primary underline">
-                            Open document
-                          </a>
-                          {isImagePath(selectedApp.photo_upload) && (
-                            <img
-                              src={documentUrls.photo_upload}
-                              alt="Photo upload"
-                              className="max-h-40 rounded border"
-                            />
-                          )}
-                        </div>
-                      ) : (
-                        <p className="text-sm text-muted-foreground">Not uploaded</p>
-                      )}
-                    </div>
-                  </div>
-                )}
+                <div className="space-y-3">
+                  {documentField("license_picture", "License Picture")}
+                  {documentField("passport_upload", "Passport Upload")}
+                  {documentField("photo_upload", "Photo Upload")}
+                </div>
               </div>
-              <div>
-                <h3 className="font-semibold">Status</h3>
+              <div className="space-y-3">
+                <h3 className={sectionTitleClass}>Status</h3>
                 {getStatusBadge(selectedApp.status)}
                 {selectedApp.rejection_comment && (
-                  <div className="mt-2 rounded border p-3 bg-muted/40">
-                    <p className="text-sm font-medium mb-1">Rejection Comment</p>
-                    <p className="text-sm text-muted-foreground whitespace-pre-wrap">
+                  <div className="space-y-1 rounded border bg-muted/40 p-3">
+                    <p className="text-xs text-muted-foreground">Rejection Comment</p>
+                    <p className="text-sm font-medium whitespace-pre-wrap text-foreground">
                       {selectedApp.rejection_comment}
                     </p>
                   </div>

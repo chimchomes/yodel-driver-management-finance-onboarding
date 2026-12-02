@@ -5,7 +5,6 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { toast } from "@/hooks/use-toast";
 import { ArrowLeft, User, Mail, Phone, MapPin, AlertCircle } from "lucide-react";
-import { NotificationSettings } from "@/components/NotificationSettings";
 
 interface ProfileData {
   user_id: string;
@@ -45,6 +44,11 @@ export default function ProfileScreen() {
   }>({});
   const [isLoading, setIsLoading] = useState(true);
   const [isDriver, setIsDriver] = useState(false);
+  const [visibleDocs, setVisibleDocs] = useState<{
+    license: boolean;
+    passport: boolean;
+    photo: boolean;
+  }>({ license: false, passport: false, photo: false });
 
   useEffect(() => {
     loadProfile();
@@ -381,42 +385,82 @@ export default function ProfileScreen() {
             <CardHeader>
               <CardTitle>Your documents</CardTitle>
             </CardHeader>
-            <CardContent className="space-y-6">
+            <CardContent className="space-y-4">
               {driverDocUrls.license && (
                 <div className="space-y-2">
-                  <p className="font-medium text-sm">Driving licence</p>
-                  <img
-                    src={driverDocUrls.license}
-                    alt="Driving licence"
-                    className="max-w-full max-h-64 rounded-md border object-contain bg-muted/30"
-                  />
+                  <div className="flex items-center justify-between gap-3">
+                    <p className="font-medium text-sm">Driving licence</p>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() =>
+                        setVisibleDocs((prev) => ({ ...prev, license: !prev.license }))
+                      }
+                    >
+                      {visibleDocs.license ? "Hide" : "View"}
+                    </Button>
+                  </div>
+                  {visibleDocs.license && (
+                    <img
+                      src={driverDocUrls.license}
+                      alt="Driving licence"
+                      className="max-w-full max-h-64 rounded-md border object-contain bg-muted/30"
+                    />
+                  )}
                 </div>
               )}
               {driverDocUrls.passport && (
                 <div className="space-y-2">
-                  <p className="font-medium text-sm">Passport</p>
-                  <img
-                    src={driverDocUrls.passport}
-                    alt="Passport"
-                    className="max-w-full max-h-64 rounded-md border object-contain bg-muted/30"
-                  />
+                  <div className="flex items-center justify-between gap-3">
+                    <p className="font-medium text-sm">Passport</p>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() =>
+                        setVisibleDocs((prev) => ({ ...prev, passport: !prev.passport }))
+                      }
+                    >
+                      {visibleDocs.passport ? "Hide" : "View"}
+                    </Button>
+                  </div>
+                  {visibleDocs.passport && (
+                    <img
+                      src={driverDocUrls.passport}
+                      alt="Passport"
+                      className="max-w-full max-h-64 rounded-md border object-contain bg-muted/30"
+                    />
+                  )}
                 </div>
               )}
               {driverDocUrls.photo && (
                 <div className="space-y-2">
-                  <p className="font-medium text-sm">Photo</p>
-                  <img
-                    src={driverDocUrls.photo}
-                    alt="Your photo"
-                    className="max-w-full max-h-64 rounded-md border object-contain bg-muted/30"
-                  />
+                  <div className="flex items-center justify-between gap-3">
+                    <p className="font-medium text-sm">Photo</p>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() =>
+                        setVisibleDocs((prev) => ({ ...prev, photo: !prev.photo }))
+                      }
+                    >
+                      {visibleDocs.photo ? "Hide" : "View"}
+                    </Button>
+                  </div>
+                  {visibleDocs.photo && (
+                    <img
+                      src={driverDocUrls.photo}
+                      alt="Your photo"
+                      className="max-w-full max-h-64 rounded-md border object-contain bg-muted/30"
+                    />
+                  )}
                 </div>
               )}
             </CardContent>
           </Card>
         )}
-
-        <NotificationSettings />
       </main>
     </div>
   );

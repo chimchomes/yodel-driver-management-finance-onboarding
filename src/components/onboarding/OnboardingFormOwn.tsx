@@ -68,6 +68,53 @@ interface TenantOption {
   company_name: string;
 }
 
+function isImagePath(path?: string) {
+  if (!path) return false;
+  return /\.(png|jpe?g|gif|webp)$/i.test(path.split("?")[0] || path);
+}
+
+function fileNameFromPath(path?: string) {
+  if (!path) return "";
+  const segment = path.split("?")[0]?.split("/").pop() || path;
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+}
+
+function ReadOnlyUpload({
+  path,
+  url,
+  revealed,
+  alt,
+  onView,
+}: {
+  path?: string;
+  url?: string;
+  revealed: boolean;
+  alt: string;
+  onView: () => void;
+}) {
+  if (!path) {
+    return <p className="mt-1 text-sm text-muted-foreground">Not uploaded</p>;
+  }
+
+  return (
+    <div className="mt-1 space-y-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="text-sm font-medium break-all">{fileNameFromPath(path)}</p>
+        <Button type="button" size="sm" variant="outline" onClick={onView} disabled={!url}>
+          View
+        </Button>
+      </div>
+      {revealed && url && isImagePath(path) ? (
+        <img src={url} alt={alt} className="max-h-40 rounded border" />
+      ) : null}
+    </div>
+  );
+}
+
 const OnboardingFormOwn = ({ existingSession }: Props) => {
   const [currentStep, setCurrentStep] = useState(existingSession?.current_step || 1);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -79,6 +126,8 @@ const OnboardingFormOwn = ({ existingSession }: Props) => {
   const [uploadingFiles, setUploadingFiles] = useState<Record<string, boolean>>({});
   const [tenants, setTenants] = useState<TenantOption[]>([]);
   const [loadingTenants, setLoadingTenants] = useState(false);
+  const [readOnlyDocUrls, setReadOnlyDocUrls] = useState<Record<string, string>>({});
+  const [revealedDocs, setRevealedDocs] = useState<Record<string, boolean>>({});
   const { toast } = useToast();
   const navigate = useNavigate();
 
@@ -104,6 +153,60 @@ const OnboardingFormOwn = ({ existingSession }: Props) => {
   const showAllReadOnlySections = isReadOnly || isRejectedReadOnly;
 
   const selectedTenantId = watch("tenant_id");
+  const licensePicturePath = watch("license_picture");
+  const passportUploadPath = watch("passport_upload");
+  const photoUploadPath = watch("photo_upload");
+  const readOnlyLabelClass = showAllReadOnlySections
+    ? "text-xs font-normal text-muted-foreground"
+    : undefined;
+  const readOnlyValueClass = showAllReadOnlySections
+    ? "bg-muted font-medium text-foreground disabled:bg-muted disabled:text-foreground disabled:opacity-100"
+    : undefined;
+
+  useEffect(() => {
+    if (!showAllReadOnlySections) {
+      setReadOnlyDocUrls({});
+      setRevealedDocs({});
+      return;
+    }
+
+    let cancelled = false;
+    const load = async () => {
+      const fields = [
+        ["license_picture", licensePicturePath],
+        ["passport_upload", passportUploadPath],
+        ["photo_upload", photoUploadPath],
+      ] as const;
+
+      const entries = await Promise.all(
+        fields.map(async ([field, path]) => {
+          if (!path) return [field, ""] as const;
+          const { data, error } = await supabase.storage
+            .from("driver-documents")
+            .createSignedUrl(path, 3600);
+          if (error || !data?.signedUrl) return [field, ""] as const;
+          return [field, data.signedUrl] as const;
+        })
+      );
+
+      if (!cancelled) setReadOnlyDocUrls(Object.fromEntries(entries));
+    };
+
+    void load();
+    return () => {
+      cancelled = true;
+    };
+  }, [showAllReadOnlySections, licensePicturePath, passportUploadPath, photoUploadPath]);
+
+  const revealOrOpenDocument = (field: string, path?: string) => {
+    const url = readOnlyDocUrls[field];
+    if (!url) return;
+    if (isImagePath(path)) {
+      setRevealedDocs((current) => ({ ...current, [field]: true }));
+      return;
+    }
+    window.open(url, "_blank", "noopener,noreferrer");
+  };
 
   useEffect(() => {
     const loadTenants = async () => {
@@ -479,29 +582,29 @@ const OnboardingFormOwn = ({ existingSession }: Props) => {
                 <CardContent className="space-y-4">
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div>
-                      <Label htmlFor="first_name">First Name <span className="text-destructive">*</span></Label>
-                      <Input id="first_name" {...register("first_name")} maxLength={100} disabled={isReadOnly || isRejectedReadOnly} />
+                      <Label className={readOnlyLabelClass} htmlFor="first_name">First Name <span className="text-destructive">*</span></Label>
+                      <Input id="first_name" {...register("first_name")} maxLength={100} disabled={isReadOnly || isRejectedReadOnly} className={readOnlyValueClass} />
                       {errors.first_name && <p className="text-sm text-destructive">{errors.first_name.message}</p>}
                     </div>
                     <div>
-                      <Label htmlFor="surname">Surname <span className="text-destructive">*</span></Label>
-                      <Input id="surname" {...register("surname")} maxLength={100} disabled={isReadOnly || isRejectedReadOnly} />
+                      <Label className={readOnlyLabelClass} htmlFor="surname">Surname <span className="text-destructive">*</span></Label>
+                      <Input id="surname" {...register("surname")} maxLength={100} disabled={isReadOnly || isRejectedReadOnly} className={readOnlyValueClass} />
                       {errors.surname && <p className="text-sm text-destructive">{errors.surname.message}</p>}
                     </div>
                   </div>
                   <div>
-                    <Label htmlFor="email">Email Address <span className="text-destructive">*</span></Label>
-                    <Input id="email" type="email" {...register("email")} maxLength={255} disabled={isReadOnly || isRejectedReadOnly} />
+                    <Label className={readOnlyLabelClass} htmlFor="email">Email Address <span className="text-destructive">*</span></Label>
+                    <Input id="email" type="email" {...register("email")} maxLength={255} disabled={isReadOnly || isRejectedReadOnly} className={readOnlyValueClass} />
                     {errors.email && <p className="text-sm text-destructive">{errors.email.message}</p>}
                   </div>
                   <div>
-                    <Label htmlFor="tenant_id">Company <span className="text-destructive">*</span></Label>
+                    <Label className={readOnlyLabelClass} htmlFor="tenant_id">Company <span className="text-destructive">*</span></Label>
                     <Select
                       onValueChange={(value) => setValue("tenant_id", value as string, { shouldValidate: true })}
                       value={selectedTenantId || ""}
                       disabled={isReadOnly || isRejectedReadOnly || loadingTenants}
                     >
-                      <SelectTrigger>
+                      <SelectTrigger className={readOnlyValueClass}>
                         <SelectValue placeholder={loadingTenants ? "Loading companies..." : "Select your company"} />
                       </SelectTrigger>
                       <SelectContent>
@@ -515,39 +618,39 @@ const OnboardingFormOwn = ({ existingSession }: Props) => {
                     {errors.tenant_id && <p className="text-sm text-destructive">{errors.tenant_id.message}</p>}
                   </div>
                   <div>
-                    <Label htmlFor="contact_phone">Contact Number</Label>
-                    <Input id="contact_phone" {...register("contact_phone")} maxLength={20} disabled={isReadOnly || isRejectedReadOnly} />
+                    <Label className={readOnlyLabelClass} htmlFor="contact_phone">Contact Number</Label>
+                    <Input id="contact_phone" {...register("contact_phone")} maxLength={20} disabled={isReadOnly || isRejectedReadOnly} className={readOnlyValueClass} />
                     {errors.contact_phone && <p className="text-sm text-destructive">{errors.contact_phone.message}</p>}
                   </div>
                   <div>
-                    <Label htmlFor="address_line_1">Address Line 1</Label>
-                    <Input id="address_line_1" {...register("address_line_1")} maxLength={200} disabled={isReadOnly || isRejectedReadOnly} />
+                    <Label className={readOnlyLabelClass} htmlFor="address_line_1">Address Line 1</Label>
+                    <Input id="address_line_1" {...register("address_line_1")} maxLength={200} disabled={isReadOnly || isRejectedReadOnly} className={readOnlyValueClass} />
                     {errors.address_line_1 && <p className="text-sm text-destructive">{errors.address_line_1.message}</p>}
                   </div>
                   <div>
-                    <Label htmlFor="address_line_2">Address Line 2</Label>
-                    <Input id="address_line_2" {...register("address_line_2")} maxLength={200} disabled={isReadOnly || isRejectedReadOnly} />
+                    <Label className={readOnlyLabelClass} htmlFor="address_line_2">Address Line 2</Label>
+                    <Input id="address_line_2" {...register("address_line_2")} maxLength={200} disabled={isReadOnly || isRejectedReadOnly} className={readOnlyValueClass} />
                     {errors.address_line_2 && <p className="text-sm text-destructive">{errors.address_line_2.message}</p>}
                   </div>
                   <div>
-                    <Label htmlFor="address_line_3">Address Line 3</Label>
-                    <Input id="address_line_3" {...register("address_line_3")} maxLength={200} disabled={isReadOnly || isRejectedReadOnly} />
+                    <Label className={readOnlyLabelClass} htmlFor="address_line_3">Address Line 3</Label>
+                    <Input id="address_line_3" {...register("address_line_3")} maxLength={200} disabled={isReadOnly || isRejectedReadOnly} className={readOnlyValueClass} />
                     {errors.address_line_3 && <p className="text-sm text-destructive">{errors.address_line_3.message}</p>}
                   </div>
                   <div>
-                    <Label htmlFor="post_code">Post Code</Label>
-                    <Input id="post_code" {...register("post_code")} maxLength={20} disabled={isReadOnly || isRejectedReadOnly} />
+                    <Label className={readOnlyLabelClass} htmlFor="post_code">Post Code</Label>
+                    <Input id="post_code" {...register("post_code")} maxLength={20} disabled={isReadOnly || isRejectedReadOnly} className={readOnlyValueClass} />
                     {errors.post_code && <p className="text-sm text-destructive">{errors.post_code.message}</p>}
                   </div>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div>
-                      <Label htmlFor="emergency_contact_name">Emergency Contact Name</Label>
-                      <Input id="emergency_contact_name" {...register("emergency_contact_name")} maxLength={100} disabled={isReadOnly || isRejectedReadOnly} />
+                      <Label className={readOnlyLabelClass} htmlFor="emergency_contact_name">Emergency Contact Name</Label>
+                      <Input id="emergency_contact_name" {...register("emergency_contact_name")} maxLength={100} disabled={isReadOnly || isRejectedReadOnly} className={readOnlyValueClass} />
                       {errors.emergency_contact_name && <p className="text-sm text-destructive">{errors.emergency_contact_name.message}</p>}
                     </div>
                     <div>
-                      <Label htmlFor="emergency_contact_phone">Emergency Contact Number</Label>
-                      <Input id="emergency_contact_phone" {...register("emergency_contact_phone")} maxLength={20} disabled={isReadOnly || isRejectedReadOnly} />
+                      <Label className={readOnlyLabelClass} htmlFor="emergency_contact_phone">Emergency Contact Number</Label>
+                      <Input id="emergency_contact_phone" {...register("emergency_contact_phone")} maxLength={20} disabled={isReadOnly || isRejectedReadOnly} className={readOnlyValueClass} />
                       {errors.emergency_contact_phone && <p className="text-sm text-destructive">{errors.emergency_contact_phone.message}</p>}
                     </div>
                   </div>
@@ -564,32 +667,44 @@ const OnboardingFormOwn = ({ existingSession }: Props) => {
                 </CardHeader>
                 <CardContent className="space-y-4">
                   <div>
-                    <Label htmlFor="drivers_license_number">Drivers License Number</Label>
-                    <Input id="drivers_license_number" {...register("drivers_license_number")} maxLength={50} disabled={isReadOnly || isRejectedReadOnly} />
+                    <Label className={readOnlyLabelClass} htmlFor="drivers_license_number">Drivers License Number</Label>
+                    <Input id="drivers_license_number" {...register("drivers_license_number")} maxLength={50} disabled={isReadOnly || isRejectedReadOnly} className={readOnlyValueClass} />
                     {errors.drivers_license_number && <p className="text-sm text-destructive">{errors.drivers_license_number.message}</p>}
                   </div>
                   <div>
-                    <Label htmlFor="license_expiry_date">License Expiry Date</Label>
-                    <Input id="license_expiry_date" type="date" {...register("license_expiry_date")} disabled={isReadOnly || isRejectedReadOnly} />
+                    <Label className={readOnlyLabelClass} htmlFor="license_expiry_date">License Expiry Date</Label>
+                    <Input id="license_expiry_date" type="date" {...register("license_expiry_date")} disabled={isReadOnly || isRejectedReadOnly} className={readOnlyValueClass} />
                     {errors.license_expiry_date && <p className="text-sm text-destructive">{errors.license_expiry_date.message}</p>}
                   </div>
                   <div>
-                    <Label htmlFor="license_picture">License Picture Upload</Label>
-                    <Input
-                      id="license_picture"
-                      type="file"
-                      accept="image/*,.pdf"
-                      disabled={isReadOnly || isRejectedReadOnly || uploadingFiles.license_picture}
-                      onChange={(e) => {
-                        const file = e.target.files?.[0];
-                        if (file) handleFileUpload(file, "license_picture");
-                      }}
-                    />
-                    {uploadingFiles.license_picture && (
-                      <p className="text-sm text-muted-foreground mt-1">Uploading...</p>
-                    )}
-                    {watch("license_picture") && !uploadingFiles.license_picture && (
-                      <p className="text-sm text-green-600 mt-1">✓ File uploaded</p>
+                    <Label className={readOnlyLabelClass} htmlFor="license_picture">License Picture Upload</Label>
+                    {showAllReadOnlySections ? (
+                      <ReadOnlyUpload
+                        path={licensePicturePath}
+                        url={readOnlyDocUrls.license_picture}
+                        revealed={!!revealedDocs.license_picture}
+                        alt="License upload"
+                        onView={() => revealOrOpenDocument("license_picture", licensePicturePath)}
+                      />
+                    ) : (
+                      <>
+                        <Input
+                          id="license_picture"
+                          type="file"
+                          accept="image/*,.pdf"
+                          disabled={isReadOnly || isRejectedReadOnly || uploadingFiles.license_picture}
+                          onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            if (file) handleFileUpload(file, "license_picture");
+                          }}
+                        />
+                        {uploadingFiles.license_picture && (
+                          <p className="text-sm text-muted-foreground mt-1">Uploading...</p>
+                        )}
+                        {licensePicturePath && !uploadingFiles.license_picture && (
+                          <p className="text-sm text-green-600 mt-1">✓ File uploaded</p>
+                        )}
+                      </>
                     )}
                   </div>
                 </CardContent>
@@ -605,37 +720,49 @@ const OnboardingFormOwn = ({ existingSession }: Props) => {
                 </CardHeader>
                 <CardContent className="space-y-4">
                   <div>
-                    <Label htmlFor="national_insurance_number">National Insurance Number</Label>
-                    <Input id="national_insurance_number" {...register("national_insurance_number")} maxLength={20} disabled={isReadOnly || isRejectedReadOnly} />
+                    <Label className={readOnlyLabelClass} htmlFor="national_insurance_number">National Insurance Number</Label>
+                    <Input id="national_insurance_number" {...register("national_insurance_number")} maxLength={20} disabled={isReadOnly || isRejectedReadOnly} className={readOnlyValueClass} />
                     {errors.national_insurance_number && <p className="text-sm text-destructive">{errors.national_insurance_number.message}</p>}
                   </div>
                   <div>
-                    <Label htmlFor="passport_upload">Passport Upload</Label>
-                    <Input
-                      id="passport_upload"
-                      type="file"
-                      accept="image/*,.pdf"
-                      disabled={isReadOnly || isRejectedReadOnly || uploadingFiles.passport_upload}
-                      onChange={(e) => {
-                        const file = e.target.files?.[0];
-                        if (file) handleFileUpload(file, "passport_upload");
-                      }}
-                    />
-                    {uploadingFiles.passport_upload && (
-                      <p className="text-sm text-muted-foreground mt-1">Uploading...</p>
-                    )}
-                    {watch("passport_upload") && !uploadingFiles.passport_upload && (
-                      <p className="text-sm text-green-600 mt-1">✓ File uploaded</p>
+                    <Label className={readOnlyLabelClass} htmlFor="passport_upload">Passport Upload</Label>
+                    {showAllReadOnlySections ? (
+                      <ReadOnlyUpload
+                        path={passportUploadPath}
+                        url={readOnlyDocUrls.passport_upload}
+                        revealed={!!revealedDocs.passport_upload}
+                        alt="Passport upload"
+                        onView={() => revealOrOpenDocument("passport_upload", passportUploadPath)}
+                      />
+                    ) : (
+                      <>
+                        <Input
+                          id="passport_upload"
+                          type="file"
+                          accept="image/*,.pdf"
+                          disabled={isReadOnly || isRejectedReadOnly || uploadingFiles.passport_upload}
+                          onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            if (file) handleFileUpload(file, "passport_upload");
+                          }}
+                        />
+                        {uploadingFiles.passport_upload && (
+                          <p className="text-sm text-muted-foreground mt-1">Uploading...</p>
+                        )}
+                        {passportUploadPath && !uploadingFiles.passport_upload && (
+                          <p className="text-sm text-green-600 mt-1">✓ File uploaded</p>
+                        )}
+                      </>
                     )}
                   </div>
                   <div>
-                    <Label htmlFor="passport_number">Passport Number</Label>
-                    <Input id="passport_number" {...register("passport_number")} maxLength={50} disabled={isReadOnly || isRejectedReadOnly} />
+                    <Label className={readOnlyLabelClass} htmlFor="passport_number">Passport Number</Label>
+                    <Input id="passport_number" {...register("passport_number")} maxLength={50} disabled={isReadOnly || isRejectedReadOnly} className={readOnlyValueClass} />
                     {errors.passport_number && <p className="text-sm text-destructive">{errors.passport_number.message}</p>}
                   </div>
                   <div>
-                    <Label htmlFor="passport_expiry_date">Passport Expiry Date</Label>
-                    <Input id="passport_expiry_date" type="date" {...register("passport_expiry_date")} disabled={isReadOnly || isRejectedReadOnly} />
+                    <Label className={readOnlyLabelClass} htmlFor="passport_expiry_date">Passport Expiry Date</Label>
+                    <Input id="passport_expiry_date" type="date" {...register("passport_expiry_date")} disabled={isReadOnly || isRejectedReadOnly} className={readOnlyValueClass} />
                     {errors.passport_expiry_date && <p className="text-sm text-destructive">{errors.passport_expiry_date.message}</p>}
                   </div>
                 </CardContent>
@@ -651,27 +778,39 @@ const OnboardingFormOwn = ({ existingSession }: Props) => {
                 </CardHeader>
                 <CardContent className="space-y-4">
                   <div>
-                    <Label htmlFor="photo_upload">Photo Upload</Label>
-                    <Input
-                      id="photo_upload"
-                      type="file"
-                      accept="image/*"
-                      disabled={isReadOnly || isRejectedReadOnly || uploadingFiles.photo_upload}
-                      onChange={(e) => {
-                        const file = e.target.files?.[0];
-                        if (file) handleFileUpload(file, "photo_upload");
-                      }}
-                    />
-                    {uploadingFiles.photo_upload && (
-                      <p className="text-sm text-muted-foreground mt-1">Uploading...</p>
-                    )}
-                    {watch("photo_upload") && !uploadingFiles.photo_upload && (
-                      <p className="text-sm text-green-600 mt-1">✓ File uploaded</p>
+                    <Label className={readOnlyLabelClass} htmlFor="photo_upload">Photo Upload</Label>
+                    {showAllReadOnlySections ? (
+                      <ReadOnlyUpload
+                        path={photoUploadPath}
+                        url={readOnlyDocUrls.photo_upload}
+                        revealed={!!revealedDocs.photo_upload}
+                        alt="Photo upload"
+                        onView={() => revealOrOpenDocument("photo_upload", photoUploadPath)}
+                      />
+                    ) : (
+                      <>
+                        <Input
+                          id="photo_upload"
+                          type="file"
+                          accept="image/*"
+                          disabled={isReadOnly || isRejectedReadOnly || uploadingFiles.photo_upload}
+                          onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            if (file) handleFileUpload(file, "photo_upload");
+                          }}
+                        />
+                        {uploadingFiles.photo_upload && (
+                          <p className="text-sm text-muted-foreground mt-1">Uploading...</p>
+                        )}
+                        {photoUploadPath && !uploadingFiles.photo_upload && (
+                          <p className="text-sm text-green-600 mt-1">✓ File uploaded</p>
+                        )}
+                      </>
                     )}
                   </div>
                   <div>
-                    <Label htmlFor="dvla_code">Enter DVLA Code</Label>
-                    <Input id="dvla_code" {...register("dvla_code")} maxLength={50} placeholder="Enter your DVLA check code" disabled={isReadOnly || isRejectedReadOnly} />
+                    <Label className={readOnlyLabelClass} htmlFor="dvla_code">Enter DVLA Code</Label>
+                    <Input id="dvla_code" {...register("dvla_code")} maxLength={50} placeholder="Enter your DVLA check code" disabled={isReadOnly || isRejectedReadOnly} className={readOnlyValueClass} />
                     {errors.dvla_code && <p className="text-sm text-destructive">{errors.dvla_code.message}</p>}
                   </div>
                   <div className="flex items-center space-x-2">
@@ -682,7 +821,7 @@ const OnboardingFormOwn = ({ existingSession }: Props) => {
                       className="rounded border-gray-300"
                       disabled={isReadOnly || isRejectedReadOnly}
                     />
-                    <Label htmlFor="dbs_check" className="font-normal">DBS Check Completed</Label>
+                    <Label className={readOnlyLabelClass ?? "font-normal"} htmlFor="dbs_check">DBS Check Completed</Label>
                   </div>
                 </CardContent>
               </Card>
@@ -697,13 +836,13 @@ const OnboardingFormOwn = ({ existingSession }: Props) => {
                 </CardHeader>
                 <CardContent className="space-y-4">
                   <div>
-                    <Label htmlFor="driver_availability">Driver Availability</Label>
+                    <Label className={readOnlyLabelClass} htmlFor="driver_availability">Driver Availability</Label>
                     <Select
                       onValueChange={(value) => setValue("driver_availability", value as any)}
                       defaultValue={watch("driver_availability")}
                       disabled={isReadOnly || isRejectedReadOnly}
                     >
-                      <SelectTrigger>
+                      <SelectTrigger className={readOnlyValueClass}>
                         <SelectValue placeholder="Select availability" />
                       </SelectTrigger>
                       <SelectContent>

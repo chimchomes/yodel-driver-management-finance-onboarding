@@ -22,76 +22,126 @@ export default function AdminMessages() {
   const [roles, setRoles] = useState<string[]>([]);
   const [countDrivers, setCountDrivers] = useState<number>(0);
   const [sending, setSending] = useState(false);
+  // undefined until the signed-in user's tenant lookup finishes
+  const [callerTenantId, setCallerTenantId] = useState<string | null | undefined>(undefined);
 
   useEffect(() => {
+    let cancelled = false;
     (async () => {
       // Load roles centrally
       const { data: rolesList } = await supabase.from('roles_list').select('role');
       let allRoles = (rolesList || []).map(r => r.role as string);
       allRoles = allRoles.filter(role => role !== 'dispatcher' && role !== 'route-admin' && role !== 'inactive' && role !== 'master_admin');
       // Admin can message any of the remaining roles
-      setRoles(allRoles);
+      if (!cancelled) setRoles(allRoles);
 
-      // Get active drivers only (exclude inactive)
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) {
+        if (!cancelled) {
+          setCallerTenantId(null);
+          setCountDrivers(0);
+          setDriverList([]);
+        }
+        return;
+      }
+
+      const { data: myRoles } = await supabase
+        .from('user_roles')
+        .select('tenant_id')
+        .eq('user_id', user.id);
+      const tenantId = (myRoles || []).find((r) => r.tenant_id)?.tenant_id ?? null;
+      if (cancelled) return;
+      setCallerTenantId(tenantId);
+
+      if (!tenantId) {
+        setCountDrivers(0);
+        setDriverList([]);
+        return;
+      }
+
+      // Get inactive user IDs to exclude
+      const { data: inactiveUsers } = await supabase
+        .from('user_roles')
+        .select('user_id')
+        .eq('role', 'inactive');
+      const inactiveUserIds = new Set((inactiveUsers || []).map(u => u.user_id));
+
+      // Active drivers in the caller's tenant only
       const { data: activeDriverRoles } = await supabase
         .from('user_roles')
         .select('user_id')
-        .eq('role', 'driver');
-      
-      // Get inactive user IDs to exclude
-      const { data: inactiveUsers } = await supabase
-        .from('user_roles')
-        .select('user_id')
-        .eq('role', 'inactive');
-      
-      const inactiveUserIds = new Set((inactiveUsers || []).map(u => u.user_id));
+        .eq('role', 'driver')
+        .eq('tenant_id', tenantId);
+
       const activeDriverIds = (activeDriverRoles || [])
         .filter(ur => !inactiveUserIds.has(ur.user_id))
         .map(ur => ur.user_id);
-      
-      setCountDrivers(activeDriverIds.length);
-      
-      // Prefill list for default role (drivers) via role_profiles for names/emails
-      // Filter out inactive users
-      const { data: drivers } = await supabase
-        .from('role_profiles')
-        .select('user_id, full_name, email')
-        .eq('role', 'driver')
-        .limit(500);
-      
-      const activeDrivers = (drivers || []).filter((d: any) => !inactiveUserIds.has(d.user_id));
-      setDriverList(activeDrivers.map((d: any) => ({ user_id: d.user_id, name: d.full_name, email: d.email })));
+
+      if (!cancelled) setCountDrivers(new Set(activeDriverIds).size);
     })();
+    return () => { cancelled = true; };
   }, []);
 
-  // When role changes, reload candidates if driver or admin
+  // When role changes, reload candidates for that role within the caller's tenant
   useEffect(() => {
+    if (callerTenantId === undefined) return;
+    let cancelled = false;
     (async () => {
       setSelectedDriver('');
       setTargets('');
-      
+
+      if (!callerTenantId) {
+        setDriverList([]);
+        return;
+      }
+
       // Get inactive user IDs to exclude
       const { data: inactiveUsers } = await supabase
         .from('user_roles')
         .select('user_id')
         .eq('role', 'inactive');
-      
+      if (cancelled) return;
+
       const inactiveUserIds = new Set((inactiveUsers || []).map(u => u.user_id));
-      
+
+      const { data: roleUsers } = await supabase
+        .from('user_roles')
+        .select('user_id')
+        .eq('role', recipientRole)
+        .eq('tenant_id', callerTenantId)
+        .limit(500);
+      if (cancelled) return;
+
+      const activeIds = Array.from(new Set(
+        (roleUsers || [])
+          .map((r) => r.user_id)
+          .filter((id) => !inactiveUserIds.has(id))
+      ));
+
+      if (activeIds.length === 0) {
+        setDriverList([]);
+        return;
+      }
+
       const { data } = await supabase
         .from('role_profiles')
         .select('user_id, full_name, email')
         .eq('role', recipientRole)
-        .limit(500);
-      
-      // Filter out inactive users
-      const activeUsers = ((data as any) || []).filter((r: any) => !inactiveUserIds.has(r.user_id));
-      setDriverList(activeUsers.map((r: any) => ({ user_id: r.user_id, name: r.full_name, email: r.email })));
+        .in('user_id', activeIds);
+
+      if (cancelled) return;
+
+      const profileById = new Map(((data as any) || []).map((r: any) => [r.user_id, r]));
+      setDriverList(activeIds.map((id) => {
+        const r = profileById.get(id);
+        return { user_id: id, name: r?.full_name ?? null, email: r?.email ?? null };
+      }));
     })();
-  }, [recipientRole]);
+    return () => { cancelled = true; };
+  }, [recipientRole, callerTenantId]);
 
   const onSend = async () => {
-    if (!title || !body) return;
+    if (!callerTenantId || !title || !body) return;
     // Require a specific recipient
     const ids = targets.trim() ? targets.split(',').map(s => s.trim()).filter(Boolean) : (selectedDriver ? [selectedDriver] : []);
     if (ids.length === 0) return;
@@ -154,7 +204,7 @@ export default function AdminMessages() {
           </div>
           <Input placeholder="Title" value={title} onChange={e => setTitle(e.target.value)} />
           <Textarea placeholder="Message" value={body} onChange={e => setBody(e.target.value)} />
-          <Button onClick={onSend} disabled={sending || !title || !body || (!selectedDriver && !targets.trim())}>Send</Button>
+          <Button onClick={onSend} disabled={sending || !callerTenantId || !title || !body || (!selectedDriver && !targets.trim())}>Send</Button>
         </CardContent>
       </Card>
 
