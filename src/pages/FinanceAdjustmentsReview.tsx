@@ -10,8 +10,9 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
-import { ArrowLeft, Search, Filter, Edit2, Save, X } from "lucide-react";
+import { ArrowLeft, Search, Filter, Edit2, Save, X, FileText } from "lucide-react";
 import { AuthGuard } from "@/components/AuthGuard";
 
 interface AdjustmentDetail {
@@ -50,6 +51,8 @@ const FinanceAdjustmentsReview = () => {
     parcel_id: string;
   }>({ operator_id: "", parcel_id: "" });
   const [saving, setSaving] = useState(false);
+  const [descriptionDialogOpen, setDescriptionDialogOpen] = useState(false);
+  const [selectedDescription, setSelectedDescription] = useState("");
 
   useEffect(() => {
     loadAdjustments();
@@ -445,9 +448,36 @@ const FinanceAdjustmentsReview = () => {
                                   </span>
                                 </TableCell>
                                 <TableCell>
-                                  <div className="text-sm text-muted-foreground whitespace-normal max-w-md">
-                                    {adjustment.description || "N/A"}
-                                  </div>
+                                  {adjustment.description?.trim() ? (
+                                    <Button
+                                      type="button"
+                                      variant="ghost"
+                                      size="icon"
+                                      className="h-8 w-8"
+                                      title="View description"
+                                      aria-label="View description"
+                                      onClick={() => {
+                                        const text = adjustment.description?.trim();
+                                        if (!text) return;
+                                        setSelectedDescription(adjustment.description ?? "");
+                                        setDescriptionDialogOpen(true);
+                                      }}
+                                    >
+                                      <FileText />
+                                    </Button>
+                                  ) : (
+                                    <Button
+                                      type="button"
+                                      variant="ghost"
+                                      size="icon"
+                                      className="h-8 w-8 text-muted-foreground"
+                                      title="No description"
+                                      aria-label="No description"
+                                      disabled
+                                    >
+                                      <FileText />
+                                    </Button>
+                                  )}
                                 </TableCell>
                                 <TableCell>
                                   {isEditing ? (
@@ -505,6 +535,17 @@ const FinanceAdjustmentsReview = () => {
             </TabsContent>
           </Tabs>
         </div>
+
+        <Dialog open={descriptionDialogOpen} onOpenChange={setDescriptionDialogOpen}>
+          <DialogContent className="max-w-lg">
+            <DialogHeader>
+              <DialogTitle>Description</DialogTitle>
+            </DialogHeader>
+            <DialogDescription className="max-h-[60vh] overflow-y-auto whitespace-pre-wrap break-words text-sm text-foreground">
+              {selectedDescription}
+            </DialogDescription>
+          </DialogContent>
+        </Dialog>
       </div>
     </AuthGuard>
   );
