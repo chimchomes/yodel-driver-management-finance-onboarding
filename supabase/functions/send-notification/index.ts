@@ -50,8 +50,13 @@ serve(async (req) => {
       .from('user_roles')
       .select('role, tenant_id')
       .eq('user_id', caller.id);
-    const callerRoles = (roleRows || []).map((r) => String(r.role));
-    const callerTenantId = (roleRows || []).find((r) => r.tenant_id)?.tenant_id ?? null;
+    const callerRoleRows = roleRows || [];
+    const callerRoles = callerRoleRows.map((r) => String(r.role));
+    // Driver messages must use the tenant on the driver role. A null
+    // tenant_id on a different role is not "no tenant" when the driver row
+    // has one, and it must not override that tenant.
+    const driverRoleTenant = callerRoleRows.find((r) => String(r.role) === 'driver' && r.tenant_id)?.tenant_id ?? null;
+    const callerTenantId = driverRoleTenant ?? callerRoleRows.find((r) => r.tenant_id)?.tenant_id ?? null;
     if (callerRoles.length === 0) {
       return new Response(JSON.stringify({ error: "User has no role assigned" }), { headers: { ...corsHeaders, "Content-Type": "application/json" }, status: 403 });
     }
@@ -151,10 +156,25 @@ serve(async (req) => {
       }
 
       // Dropdown picks and pasted ids must belong to the caller's tenant.
-      // Role checks below are unchanged and still run for same-tenant recipients.
+      // A null tenant_id on one of the recipient's other roles does not
+      // remove a row that does match. Role checks below still run.
       if (!tenantIds.includes(callerTenantId)) {
         console.log(`Recipient ${rid} is outside caller tenant - filtering out`);
         return false;
+      }
+
+      // Driver compose sends recipientRole. That role must sit on a
+      // user_roles row in the driver's tenant, not on another company.
+      if (isDriverOnly && requestedRole) {
+        const roleOnDriverTenant = (recRoles || []).some((r) =>
+          (r.user_id as string) === rid &&
+          r.tenant_id === callerTenantId &&
+          String(r.role) === requestedRole
+        );
+        if (!roleOnDriverTenant) {
+          console.log(`Recipient ${rid} does not have ${requestedRole} in the driver tenant - filtering out`);
+          return false;
+        }
       }
 
       // Rule 3: Admin can message anyone in the same tenant
@@ -219,7 +239,17 @@ serve(async (req) => {
       // Check why recipients were filtered out
       const recipientsWithNoRoles = recipients.filter(rid => (roleMap.get(rid) || []).length === 0);
       const recipientsWithOnboarding = recipients.filter(rid => (roleMap.get(rid) || []).includes('onboarding'));
-      const recipientsOutsideTenant = recipients.filter(rid => !(tenantMap.get(rid) || []).includes(callerTenantId));
+      const recipientsOutsideTenant = recipients.filter((rid) => {
+        if (!(tenantMap.get(rid) || []).includes(callerTenantId)) return true;
+        if (isDriverOnly && requestedRole) {
+          return !(recRoles || []).some((r) =>
+            (r.user_id as string) === rid &&
+            r.tenant_id === callerTenantId &&
+            String(r.role) === requestedRole
+          );
+        }
+        return false;
+      });
       
       let errorMsg = "No valid recipients. ";
       

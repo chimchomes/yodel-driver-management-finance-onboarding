@@ -47,7 +47,17 @@ type SenderInfo = PersonName & {
 
 type UserRoleRow = {
   role: string;
+  tenant_id?: string | null;
 };
+
+// A driver can have extra role rows. Use the tenant on the driver row when
+// that row has one, so a null tenant_id on another role is not treated as
+// "this user has no tenant".
+function resolveCallerTenantId(rows: UserRoleRow[]): string | null {
+  const driverTenant = rows.find((row) => row.role === 'driver' && row.tenant_id)?.tenant_id ?? null;
+  if (driverTenant) return driverTenant;
+  return rows.find((row) => row.tenant_id)?.tenant_id ?? null;
+}
 
 export default function Inbox() {
   const navigate = useNavigate();
@@ -193,6 +203,28 @@ export default function Inbox() {
       return;
     }
 
+    // Tenant comes from the driver role row when this user is a driver.
+    const { data: callerRoleRows, error: callerRolesError } = await supabase
+      .from('user_roles')
+      .select('role, tenant_id')
+      .eq('user_id', userId);
+
+    if (callerRolesError) {
+      console.error('Failed to load caller tenant', callerRolesError);
+      setRoleUsers([]);
+      setRecipientId('');
+      return;
+    }
+
+    const callerTenantId = resolveCallerTenantId((callerRoleRows ?? []) as UserRoleRow[]);
+    if (!callerTenantId) {
+      setRoleUsers([]);
+      setRecipientId('');
+      pendingRecipientRef.current = null;
+      pendingRecipientDetailsRef.current = null;
+      return;
+    }
+
     // Get inactive user IDs to exclude
     const { data: inactiveUsers } = await supabase
       .from('user_roles')
@@ -200,13 +232,15 @@ export default function Inbox() {
       .eq('role', 'inactive');
     
     const inactiveUserIds = new Set((inactiveUsers || []).map(u => u.user_id));
-    
-    // Query role_profiles view which already joins user_roles and profiles
-    // This view includes: user_id, full_name, first_name, surname, email
+
+    // role_profiles includes tenant_id from user_roles. Drivers can read this
+    // view, but not other users' user_roles rows, so the tenant filter has
+    // to be applied here. An unfiltered role query lists every tenant.
     const { data, error } = await supabase
       .from('role_profiles')
       .select('user_id, full_name, first_name, surname, email')
       .eq('role', role)
+      .eq('tenant_id', callerTenantId)
       .neq('user_id', userId) // Exclude self
       .order('full_name', { ascending: true, nullsLast: true })
       .limit(500);
@@ -258,8 +292,16 @@ export default function Inbox() {
       pendingDetails.user_id === pendingId &&
       !recipients.some(user => user.user_id === pendingId)
     ) {
-      // Add pending recipient at the beginning if not already in list
-      recipients = [pendingDetails, ...recipients];
+      // Reply targets are added only when role_profiles has them in this tenant.
+      const { data: pendingProfiles } = await supabase
+        .from('role_profiles')
+        .select('user_id')
+        .eq('user_id', pendingId)
+        .eq('tenant_id', callerTenantId)
+        .limit(1);
+      if ((pendingProfiles || []).length > 0) {
+        recipients = [pendingDetails, ...recipients];
+      }
     }
 
     setRoleUsers(recipients);
@@ -504,6 +546,34 @@ export default function Inbox() {
   const handleReply = async (message: MessageWithSender) => {
     try {
       const availableRoles = (await loadAllowedRoles()) ?? allowedRoles;
+      const userId = await getUserId();
+      if (!userId) return;
+
+      const { data: callerRoleRows } = await supabase
+        .from('user_roles')
+        .select('role, tenant_id')
+        .eq('user_id', userId);
+      const callerTenantId = resolveCallerTenantId((callerRoleRows ?? []) as UserRoleRow[]);
+
+      // Drivers cannot read other users' user_roles rows. role_profiles is
+      // the list they can see, and each row carries that role's tenant_id.
+      const { data: senderProfiles } = await supabase
+        .from('role_profiles')
+        .select('role, tenant_id')
+        .eq('user_id', message.sender_id)
+        .eq('tenant_id', callerTenantId ?? '');
+
+      const senderRoleRows = (senderProfiles ?? []) as UserRoleRow[];
+      if (!callerTenantId || senderRoleRows.length === 0) {
+        pendingRecipientRef.current = null;
+        pendingRecipientDetailsRef.current = null;
+        toast({
+          title: 'Cannot reply',
+          description: 'You can only message people in your company.',
+          variant: 'destructive',
+        });
+        return;
+      }
 
       // Get sender's profile to ensure we have complete info (first_name, surname)
       let senderProfile: SenderInfo = message.sender_profile ?? {
@@ -518,7 +588,9 @@ export default function Inbox() {
           .from('role_profiles')
           .select('user_id, full_name, first_name, surname, email')
           .eq('user_id', message.sender_id)
-          .single();
+          .eq('tenant_id', callerTenantId)
+          .limit(1)
+          .maybeSingle();
 
         if (profileData) {
           senderProfile = {
@@ -546,12 +618,9 @@ export default function Inbox() {
       setBody('');
       setActiveTab('compose');
 
-      const { data } = await supabase
-        .from('user_roles')
-        .select('role')
-        .eq('user_id', message.sender_id);
-
-      const senderRoles = ((data ?? []) as UserRoleRow[]).map(r => r.role);
+      const senderRoles = senderRoleRows
+        .filter((row) => row.tenant_id === callerTenantId)
+        .map((row) => row.role);
       const roleOptions = availableRoles.length > 0 ? availableRoles : allowedRoles;
       const preferredRole =
         senderRoles.find(role => roleOptions.includes(role)) ||
