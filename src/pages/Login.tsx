@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -346,7 +346,12 @@ export default function Login() {
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="password" className="text-base font-semibold text-foreground">Password</Label>
+                <div className="flex items-center justify-between gap-3">
+                  <Label htmlFor="password" className="text-base font-semibold text-foreground">Password</Label>
+                  <Link to="/forgot-password" className="text-sm font-medium text-primary hover:underline">
+                    Forgot your password?
+                  </Link>
+                </div>
                 <Input
                   id="password"
                   type="password"

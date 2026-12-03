@@ -35,7 +35,6 @@ export default function CreateOnboardingAccount() {
     setIsLoading(true);
 
     try {
-      // Direct account creation via Edge Function (no email sending)
       const fullName = `${data.first_name} ${data.surname}`.trim();
       const { data: fnData, error: fnError } = await supabase.functions.invoke("create-onboarding-account", {
         body: { email: data.email, fullName, firstName: data.first_name, surname: data.surname, password: data.password },
@@ -54,30 +53,11 @@ export default function CreateOnboardingAccount() {
         return;
       }
 
-      const { data: signInData, error: signInError } = await supabase.auth.signInWithPassword({
-        email: data.email,
-        password: data.password,
+      toast({
+        title: "Account created",
+        description: "Enter the six-digit code sent to your email.",
       });
-
-      if (signInError || !signInData?.user) {
-        toast({
-          title: "Sign in failed",
-          description: signInError?.message || "Account was created. Please log in to continue.",
-          variant: "destructive",
-        });
-        navigate("/onboarding-login", { state: loginState });
-        return;
-      }
-
-      // This page has no password-change UI. New accounts are created with
-      // requires_password_change false, so they go straight to the form.
-      if (signInData.user.user_metadata?.requires_password_change) {
-        navigate("/onboarding-login", { state: loginState });
-        return;
-      }
-
-      toast({ title: "Account created", description: "Continue your onboarding application." });
-      navigate("/onboarding?autoload=true");
+      navigate("/verify-onboarding-email", { state: { email: data.email } });
     } catch (error: any) {
       console.error("Account creation error:", error);
       toast({ title: "Account creation failed", description: error?.message || "An error occurred. Please try again.", variant: "destructive" });

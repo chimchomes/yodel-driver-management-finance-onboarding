@@ -48,7 +48,7 @@ serve(async (req) => {
       const { data: created, error: createErr } = await supabaseAdmin.auth.admin.createUser({
         email,
         password: providedPassword,
-        email_confirm: true,
+        email_confirm: false,
         user_metadata: {
           full_name: fullName ?? null,
           first_name: firstName ?? null,

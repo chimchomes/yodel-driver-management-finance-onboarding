@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNavigate, useLocation } from "react-router-dom";
+import { Link, useNavigate, useLocation } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -157,7 +157,9 @@ export default function OnboardingLogin() {
             
             <div className="mb-6 p-4 bg-muted/50 rounded-xl border border-muted">
               <p className="text-base text-muted-foreground text-center font-medium">
-                Forgot your password? Use the password reset link sent to your email.
+                <Link to="/forgot-password?from=onboarding" className="text-primary underline font-medium">
+                  Forgot your password?
+                </Link>
               </p>
             </div>
 

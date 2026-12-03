@@ -17,7 +17,10 @@ const AppLayout = ({ children }: AppLayoutProps) => {
     "/login",
     "/onboarding",
     "/onboarding-login",
-    "/create-account"
+    "/create-account",
+    "/verify-onboarding-email",
+    "/forgot-password",
+    "/reset-password"
   ];
   
   const shouldShowLayout = !noLayoutPages.includes(location.pathname);

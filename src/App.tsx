@@ -25,6 +25,9 @@ import Onboarding from "./pages/Onboarding";
 import NotFound from "./pages/NotFound";
 import OnboardingLogin from "./pages/OnboardingLogin";
 import CreateOnboardingAccount from "./pages/CreateOnboardingAccount";
+import VerifyOnboardingEmail from "./pages/VerifyOnboardingEmail";
+import ForgotPassword from "./pages/ForgotPassword";
+import ResetPassword from "./pages/ResetPassword";
 import ProfileScreen from "./pages/ProfileScreen";
 import Inbox from "./pages/Inbox";
 import AdminMessages from "./pages/AdminMessages";
@@ -51,6 +54,9 @@ const App = () => (
             <Route path="/onboarding" element={<Onboarding />} />
             <Route path="/onboarding-login" element={<OnboardingLogin />} />
             <Route path="/create-account" element={<CreateOnboardingAccount />} />
+            <Route path="/verify-onboarding-email" element={<VerifyOnboardingEmail />} />
+            <Route path="/forgot-password" element={<ForgotPassword />} />
+            <Route path="/reset-password" element={<ResetPassword />} />
             <Route path="/dashboard" element={<Dashboard />} />
             <Route path="/my-incidents" element={<DriverIncidents />} />
             <Route path="/payslips" element={<DriverPayslips />} />
