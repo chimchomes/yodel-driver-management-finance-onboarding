@@ -25,6 +25,9 @@ export default function OnboardingLogin() {
         email,
         password,
       });
+      // #region agent log
+      fetch('http://127.0.0.1:7338/ingest/6f9ced61-9c48-4ada-ab63-05319ecba97d',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'0c3999'},body:JSON.stringify({sessionId:'0c3999',runId:'run1',hypothesisId:'A,E',location:'OnboardingLogin.tsx:signIn',message:'onboarding login result',data:{emailHasPlus:email.includes('+'),error:error?.message ?? null,status:(error as any)?.status ?? null,code:(error as any)?.code ?? null,emailConfirmed:!!data?.user?.email_confirmed_at},timestamp:Date.now()})}).catch(()=>{});
+      // #endregion
 
       if (error) {
         if (/email[\s_-]*not[\s_-]*confirmed/i.test(error.message || "")) {

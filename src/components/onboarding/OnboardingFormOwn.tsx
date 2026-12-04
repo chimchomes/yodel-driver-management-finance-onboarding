@@ -494,11 +494,6 @@ const OnboardingFormOwn = ({ existingSession }: Props) => {
     }
   };
 
-  const handleExitWithoutSaving = () => {
-    setShowExitDialog(false);
-    navigate("/onboarding?reset=true");
-  };
-
   const handleExitWithSaving = async () => {
     const values = getValues();
     await saveProgress(values, false);
@@ -607,7 +602,7 @@ const OnboardingFormOwn = ({ existingSession }: Props) => {
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel onClick={handleExitWithoutSaving}>No</AlertDialogCancel>
+            <AlertDialogCancel>No</AlertDialogCancel>
             <AlertDialogAction onClick={handleExitWithSaving}>Yes</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

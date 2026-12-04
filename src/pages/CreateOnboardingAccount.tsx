@@ -39,6 +39,9 @@ export default function CreateOnboardingAccount() {
       const { data: fnData, error: fnError } = await supabase.functions.invoke("create-onboarding-account", {
         body: { email: data.email, fullName, firstName: data.first_name, surname: data.surname, password: data.password },
       });
+      // #region agent log
+      fetch('http://127.0.0.1:7338/ingest/6f9ced61-9c48-4ada-ab63-05319ecba97d',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'0c3999'},body:JSON.stringify({sessionId:'0c3999',runId:'run1',hypothesisId:'A,B',location:'CreateOnboardingAccount.tsx:invoke',message:'create-onboarding-account result',data:{emailHasPlus:data.email.includes('+'),emailLen:data.email.length,exists:fnData?.exists ?? null,hasUserId:!!fnData?.userId,fnError:fnError?.message ?? null,fnErrorStatus:(fnError as any)?.context?.status ?? null},timestamp:Date.now()})}).catch(()=>{});
+      // #endregion
       if (fnError) {
         let detail = fnError.message;
         try { const body = await (fnError as any).context?.json?.(); if (body?.error) detail = body.error; } catch {}

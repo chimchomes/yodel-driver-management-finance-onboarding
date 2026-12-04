@@ -58,6 +58,9 @@ export default function VerifyOnboardingEmail() {
     setIsResending(true);
     try {
       const { error } = await supabase.auth.resend({ type: "signup", email });
+      // #region agent log
+      fetch('http://127.0.0.1:7338/ingest/6f9ced61-9c48-4ada-ab63-05319ecba97d',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'0c3999'},body:JSON.stringify({sessionId:'0c3999',runId:'run1',hypothesisId:'C',location:'VerifyOnboardingEmail.tsx:sendCode',message:'resend signup code result',data:{emailHasPlus:email.includes('+'),error:error?.message ?? null,status:(error as any)?.status ?? null,code:(error as any)?.code ?? null},timestamp:Date.now()})}).catch(()=>{});
+      // #endregion
       if (error) throw error;
       toast({
         title: "Code sent",
@@ -120,6 +123,9 @@ export default function VerifyOnboardingEmail() {
         token: code,
         type: "signup",
       });
+      // #region agent log
+      fetch('http://127.0.0.1:7338/ingest/6f9ced61-9c48-4ada-ab63-05319ecba97d',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'0c3999'},body:JSON.stringify({sessionId:'0c3999',runId:'run1',hypothesisId:'D',location:'VerifyOnboardingEmail.tsx:verifyOtp',message:'verifyOtp result',data:{codeLen:code.length,hasSession:!!data?.session,error:error?.message ?? null,status:(error as any)?.status ?? null,code:(error as any)?.code ?? null,hasPasswordFromState:!!passwordFromState},timestamp:Date.now()})}).catch(()=>{});
+      // #endregion
       if (error) throw error;
       if (!data.session) {
         throw new Error("Email confirmed, but no session was returned. Try the code again.");
@@ -133,6 +139,9 @@ export default function VerifyOnboardingEmail() {
 
       if (passwordFromState) {
         const { error: updateError } = await supabase.auth.updateUser({ password: passwordFromState });
+        // #region agent log
+        fetch('http://127.0.0.1:7338/ingest/6f9ced61-9c48-4ada-ab63-05319ecba97d',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'0c3999'},body:JSON.stringify({sessionId:'0c3999',runId:'run1',hypothesisId:'E',location:'VerifyOnboardingEmail.tsx:updateUser',message:'save password result',data:{error:updateError?.message ?? null,status:(updateError as any)?.status ?? null},timestamp:Date.now()})}).catch(()=>{});
+        // #endregion
         if (updateError) {
           toast({
             title: "Could not save password",

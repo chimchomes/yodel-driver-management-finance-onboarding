@@ -56,7 +56,6 @@ $$;
 -- createSignedUrl, so the bucket stays private (public = false).
 -- Paths used by the app:
 --   {auth.uid()}/...                          OnboardingFormOwn
---   onboarding-documents/{auth.uid()}/...     OnboardingFormLease
 --   {driver_profiles.id}/...                  profile copies and admin
 --                                             replacements (signed on
 --                                             ProfileScreen)
@@ -156,8 +155,8 @@ WITH CHECK (
 -- driver and onboarding: own prefix only.
 -- Applicants upload before they have the driver role, and that role row
 -- has no tenant_id, so has_any_role() does not match them.
--- check_user_role('onboarding') covers OnboardingFormOwn and
--- OnboardingFormLease. Drivers keep the same prefix after approval.
+-- check_user_role('onboarding') covers OnboardingFormOwn.
+-- Drivers keep the same prefix after approval.
 -- ProfileScreen also signs files copied under driver_profiles.id;
 -- that extra select is limited to the caller's own profile id.
 
