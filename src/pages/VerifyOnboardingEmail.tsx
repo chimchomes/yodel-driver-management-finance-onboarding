@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -7,11 +7,44 @@ import { Label } from "@/components/ui/label";
 import { toast } from "@/hooks/use-toast";
 import { ArrowLeft, Mail } from "lucide-react";
 
+type AccountIdentity = {
+  email: string;
+  first_name: string;
+  surname: string;
+};
+
+function textValue(value: unknown): string {
+  return typeof value === "string" ? value.trim() : "";
+}
+
+function accountIdentityFromUser(
+  user: { email?: string | null; user_metadata?: unknown } | null | undefined,
+  fallback: { email?: string; first_name?: string; surname?: string },
+): AccountIdentity {
+  const meta = (user?.user_metadata ?? {}) as Record<string, unknown>;
+  const fullNameParts = textValue(meta.full_name).split(/\s+/).filter(Boolean);
+  return {
+    email: textValue(user?.email) || textValue(fallback.email),
+    first_name: textValue(meta.first_name) || textValue(fallback.first_name) || fullNameParts[0] || "",
+    surname:
+      textValue(meta.surname) ||
+      textValue(fallback.surname) ||
+      (fullNameParts.length > 1 ? fullNameParts.slice(1).join(" ") : ""),
+  };
+}
+
 export default function VerifyOnboardingEmail() {
   const navigate = useNavigate();
-  const location = useLocation() as { state?: { email?: string; password?: string } };
+  const location = useLocation() as {
+    state?: { email?: string; password?: string; first_name?: string; surname?: string };
+  };
   const email = location.state?.email?.trim() ?? "";
   const passwordFromState = typeof location.state?.password === "string" ? location.state.password : "";
+  const accountIdentity = useRef<AccountIdentity>({
+    email,
+    first_name: textValue(location.state?.first_name),
+    surname: textValue(location.state?.surname),
+  });
   const [code, setCode] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [isResending, setIsResending] = useState(false);
@@ -54,11 +87,18 @@ export default function VerifyOnboardingEmail() {
   }, [email]);
 
   const finishOnboarding = () => {
+    const identity = accountIdentity.current;
     toast({
       title: "Email confirmed",
       description: "Continue your onboarding application.",
     });
-    navigate("/onboarding?autoload=true");
+    navigate("/onboarding?autoload=true", {
+      state: {
+        email: identity.email,
+        first_name: identity.first_name,
+        surname: identity.surname,
+      },
+    });
   };
 
   const onSubmit = async (event: React.FormEvent) => {
@@ -84,6 +124,12 @@ export default function VerifyOnboardingEmail() {
       if (!data.session) {
         throw new Error("Email confirmed, but no session was returned. Try the code again.");
       }
+
+      accountIdentity.current = accountIdentityFromUser(data.user ?? data.session.user, {
+        email,
+        first_name: location.state?.first_name,
+        surname: location.state?.surname,
+      });
 
       if (passwordFromState) {
         const { error: updateError } = await supabase.auth.updateUser({ password: passwordFromState });

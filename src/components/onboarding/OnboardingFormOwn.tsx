@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
@@ -73,6 +73,10 @@ function isImagePath(path?: string) {
   return /\.(png|jpe?g|gif|webp)$/i.test(path.split("?")[0] || path);
 }
 
+function nonEmptyString(value: unknown): string {
+  return typeof value === "string" ? value.trim() : "";
+}
+
 function fileNameFromPath(path?: string) {
   if (!path) return "";
   const segment = path.split("?")[0]?.split("/").pop() || path;
@@ -116,6 +120,21 @@ function ReadOnlyUpload({
 }
 
 const OnboardingFormOwn = ({ existingSession }: Props) => {
+  const location = useLocation();
+  const accountPrefill = (location.state ?? null) as {
+    first_name?: string;
+    surname?: string;
+    email?: string;
+  } | null;
+  const savedFirstName =
+    nonEmptyString(existingSession?.first_name) ||
+    nonEmptyString(typeof existingSession?.full_name === "string" ? existingSession.full_name.split(" ")[0] : "");
+  const savedSurname =
+    nonEmptyString(existingSession?.surname) ||
+    nonEmptyString(
+      typeof existingSession?.full_name === "string" ? existingSession.full_name.split(" ").slice(1).join(" ") : "",
+    );
+  const savedEmail = nonEmptyString(existingSession?.email);
   const [currentStep, setCurrentStep] = useState(existingSession?.current_step || 1);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [sessionId, setSessionId] = useState(existingSession?.id);
@@ -142,8 +161,9 @@ const OnboardingFormOwn = ({ existingSession }: Props) => {
     defaultValues: {
       ...existingSession,
       full_name: existingSession?.full_name || "",
-      first_name: existingSession?.first_name || existingSession?.full_name?.split(' ')[0] || "",
-      surname: existingSession?.surname || existingSession?.full_name?.split(' ').slice(1).join(' ') || "",
+      first_name: savedFirstName || nonEmptyString(accountPrefill?.first_name),
+      surname: savedSurname || nonEmptyString(accountPrefill?.surname),
+      email: savedEmail || nonEmptyString(accountPrefill?.email),
     },
     shouldUnregister: false,
   });
@@ -151,6 +171,39 @@ const OnboardingFormOwn = ({ existingSession }: Props) => {
   const totalSteps = 5;
   const progress = (currentStep / totalSteps) * 100;
   const showAllReadOnlySections = isReadOnly || isRejectedReadOnly;
+
+  useEffect(() => {
+    let cancelled = false;
+    const fillEmptyFromAccount = async () => {
+      const current = getValues();
+      if (nonEmptyString(current.first_name) && nonEmptyString(current.surname) && nonEmptyString(current.email)) {
+        return;
+      }
+
+      const { data } = await supabase.auth.getSession();
+      if (cancelled) return;
+      const user = data.session?.user;
+      const meta = (user?.user_metadata ?? {}) as Record<string, unknown>;
+      const latest = getValues();
+      if (!nonEmptyString(latest.first_name)) {
+        const value = nonEmptyString(meta.first_name);
+        if (value) setValue("first_name", value);
+      }
+      if (!nonEmptyString(latest.surname)) {
+        const value = nonEmptyString(meta.surname);
+        if (value) setValue("surname", value);
+      }
+      if (!nonEmptyString(latest.email)) {
+        const value = nonEmptyString(user?.email);
+        if (value) setValue("email", value);
+      }
+    };
+
+    void fillEmptyFromAccount();
+    return () => {
+      cancelled = true;
+    };
+  }, [getValues, setValue]);
 
   const selectedTenantId = watch("tenant_id");
   const licensePicturePath = watch("license_picture");

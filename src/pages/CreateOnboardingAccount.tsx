@@ -57,7 +57,14 @@ export default function CreateOnboardingAccount() {
         title: "Account created",
         description: "Enter the eight-digit code sent to your email.",
       });
-      navigate("/verify-onboarding-email", { state: { email: data.email, password: data.password } });
+      navigate("/verify-onboarding-email", {
+        state: {
+          email: data.email,
+          password: data.password,
+          first_name: data.first_name,
+          surname: data.surname,
+        },
+      });
     } catch (error: any) {
       console.error("Account creation error:", error);
       toast({ title: "Account creation failed", description: error?.message || "An error occurred. Please try again.", variant: "destructive" });
