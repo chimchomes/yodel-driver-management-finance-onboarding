@@ -7,6 +7,16 @@ const corsHeaders = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
+function generatePlaceholderPassword(): string {
+  const bytes = new Uint8Array(32);
+  crypto.getRandomValues(bytes);
+  let binary = "";
+  for (let i = 0; i < bytes.length; i++) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return btoa(binary);
+}
+
 serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
@@ -45,9 +55,10 @@ serve(async (req) => {
         );
       }
 
+      const placeholderPassword = generatePlaceholderPassword();
       const { data: created, error: createErr } = await supabaseAdmin.auth.admin.createUser({
         email,
-        password: providedPassword,
+        password: placeholderPassword,
         email_confirm: false,
         user_metadata: {
           full_name: fullName ?? null,

@@ -26,8 +26,18 @@ export default function Login() {
 
       if (error) {
         console.error("Authentication error:", error);
+        const message = error.message || "";
+        if (/email[\s_-]*not[\s_-]*confirmed/i.test(message)) {
+          toast({
+            title: "Confirm your email",
+            description: "Enter the eight-digit code sent to your email before you can log in.",
+            variant: "destructive",
+          });
+          setIsLoading(false);
+          return;
+        }
         // Provide more specific error messages
-        if (error.message.includes("Invalid login credentials") || error.message.includes("email") || error.message.includes("password")) {
+        if (message.includes("Invalid login credentials") || message.includes("email") || message.includes("password")) {
           toast({
             title: "Login failed",
             description: "Invalid email or password. Please check your credentials and try again.",
@@ -48,6 +58,21 @@ export default function Login() {
         toast({
           title: "Login failed",
           description: "No user data returned. Please try again.",
+          variant: "destructive",
+        });
+        setIsLoading(false);
+        return;
+      }
+
+      if (!data.user.email_confirmed_at) {
+        try {
+          await supabase.auth.signOut();
+        } catch {
+          // Still refuse entry if sign-out fails.
+        }
+        toast({
+          title: "Confirm your email",
+          description: "Enter the eight-digit code sent to your email before you can log in.",
           variant: "destructive",
         });
         setIsLoading(false);

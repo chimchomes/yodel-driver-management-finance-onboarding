@@ -9,11 +9,16 @@ import { ArrowLeft, Mail } from "lucide-react";
 
 export default function VerifyOnboardingEmail() {
   const navigate = useNavigate();
-  const location = useLocation() as { state?: { email?: string } };
+  const location = useLocation() as { state?: { email?: string; password?: string } };
   const email = location.state?.email?.trim() ?? "";
+  const passwordFromState = typeof location.state?.password === "string" ? location.state.password : "";
   const [code, setCode] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [isResending, setIsResending] = useState(false);
+  const [needsPassword, setNeedsPassword] = useState(false);
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [isSavingPassword, setIsSavingPassword] = useState(false);
 
   const sendCode = async () => {
     if (!email) return;
@@ -48,6 +53,14 @@ export default function VerifyOnboardingEmail() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [email]);
 
+  const finishOnboarding = () => {
+    toast({
+      title: "Email confirmed",
+      description: "Continue your onboarding application.",
+    });
+    navigate("/onboarding?autoload=true");
+  };
+
   const onSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!email) return;
@@ -72,11 +85,22 @@ export default function VerifyOnboardingEmail() {
         throw new Error("Email confirmed, but no session was returned. Try the code again.");
       }
 
-      toast({
-        title: "Email confirmed",
-        description: "Continue your onboarding application.",
-      });
-      navigate("/onboarding?autoload=true");
+      if (passwordFromState) {
+        const { error: updateError } = await supabase.auth.updateUser({ password: passwordFromState });
+        if (updateError) {
+          toast({
+            title: "Could not save password",
+            description: updateError.message || "Set a password below before continuing.",
+            variant: "destructive",
+          });
+          setNeedsPassword(true);
+          return;
+        }
+        finishOnboarding();
+        return;
+      }
+
+      setNeedsPassword(true);
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : "That code is invalid or expired.";
       toast({
@@ -86,6 +110,42 @@ export default function VerifyOnboardingEmail() {
       });
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const onSavePassword = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (newPassword.length < 8) {
+      toast({
+        title: "Password must be at least 8 characters",
+        description: "Choose a longer password to continue.",
+        variant: "destructive",
+      });
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      toast({
+        title: "Passwords do not match",
+        description: "Enter the same password in both fields.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    setIsSavingPassword(true);
+    try {
+      const { error } = await supabase.auth.updateUser({ password: newPassword });
+      if (error) throw error;
+      finishOnboarding();
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : "Could not save that password.";
+      toast({
+        title: "Could not save password",
+        description: message,
+        variant: "destructive",
+      });
+    } finally {
+      setIsSavingPassword(false);
     }
   };
 
@@ -99,14 +159,18 @@ export default function VerifyOnboardingEmail() {
             </div>
           </div>
 
-          <h1 className="text-2xl font-bold text-center mb-2">Confirm your email</h1>
+          <h1 className="text-2xl font-bold text-center mb-2">
+            {needsPassword ? "Set your password" : "Confirm your email"}
+          </h1>
           <p className="text-muted-foreground text-center mb-6">
-            {email
-              ? `Enter the eight-digit code sent to ${email}.`
-              : "Open this page from account creation so we know which email to confirm."}
+            {needsPassword
+              ? "Email confirmed. Choose a password with at least 8 characters to continue."
+              : email
+                ? `Enter the eight-digit code sent to ${email}.`
+                : "Open this page from account creation so we know which email to confirm."}
           </p>
 
-          {email ? (
+          {email && !needsPassword ? (
             <form onSubmit={onSubmit} className="space-y-4">
               <div className="space-y-2">
                 <Label htmlFor="code">
@@ -147,6 +211,38 @@ export default function VerifyOnboardingEmail() {
               >
                 <ArrowLeft className="mr-2 h-4 w-4" />
                 Back to create account
+              </Button>
+            </form>
+          ) : email && needsPassword ? (
+            <form onSubmit={onSavePassword} className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="new-password">
+                  Password <span className="text-destructive">*</span>
+                </Label>
+                <Input
+                  id="new-password"
+                  type="password"
+                  autoComplete="new-password"
+                  value={newPassword}
+                  onChange={(event) => setNewPassword(event.target.value)}
+                  disabled={isSavingPassword}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="confirm-password">
+                  Confirm password <span className="text-destructive">*</span>
+                </Label>
+                <Input
+                  id="confirm-password"
+                  type="password"
+                  autoComplete="new-password"
+                  value={confirmPassword}
+                  onChange={(event) => setConfirmPassword(event.target.value)}
+                  disabled={isSavingPassword}
+                />
+              </div>
+              <Button type="submit" className="w-full" disabled={isSavingPassword}>
+                {isSavingPassword ? "Saving password..." : "Save password and continue"}
               </Button>
             </form>
           ) : (

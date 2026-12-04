@@ -26,8 +26,32 @@ export default function OnboardingLogin() {
         password,
       });
 
-      if (error) throw error;
+      if (error) {
+        if (/email[\s_-]*not[\s_-]*confirmed/i.test(error.message || "")) {
+          toast({
+            title: "Confirm your email",
+            description: "Enter the eight-digit code sent to your email before you can log in.",
+            variant: "destructive",
+          });
+          return;
+        }
+        throw error;
+      }
       if (!data.user) throw new Error("No user data returned");
+
+      if (!data.user.email_confirmed_at) {
+        try {
+          await supabase.auth.signOut();
+        } catch {
+          // Still refuse entry if sign-out fails.
+        }
+        toast({
+          title: "Confirm your email",
+          description: "Enter the eight-digit code sent to your email before you can log in.",
+          variant: "destructive",
+        });
+        return;
+      }
 
       const requiresPasswordChange = data.user?.user_metadata?.requires_password_change;
       if (requiresPasswordChange) {
