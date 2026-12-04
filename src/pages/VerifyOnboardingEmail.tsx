@@ -23,7 +23,7 @@ export default function VerifyOnboardingEmail() {
       if (error) throw error;
       toast({
         title: "Code sent",
-        description: `Check ${email} for a six-digit code.`,
+        description: `Check ${email} for an eight-digit code.`,
       });
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : "Please try again in a minute.";
@@ -51,10 +51,10 @@ export default function VerifyOnboardingEmail() {
   const onSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!email) return;
-    if (!/^\d{6}$/.test(code)) {
+    if (!/^\d{8}$/.test(code)) {
       toast({
-        title: "Enter the six-digit code",
-        description: "The code is the six digits from the confirmation email.",
+        title: "Enter the eight-digit code",
+        description: "The code is the eight digits from the confirmation email.",
         variant: "destructive",
       });
       return;
@@ -102,7 +102,7 @@ export default function VerifyOnboardingEmail() {
           <h1 className="text-2xl font-bold text-center mb-2">Confirm your email</h1>
           <p className="text-muted-foreground text-center mb-6">
             {email
-              ? `Enter the six-digit code sent to ${email}.`
+              ? `Enter the eight-digit code sent to ${email}.`
               : "Open this page from account creation so we know which email to confirm."}
           </p>
 
@@ -116,11 +116,11 @@ export default function VerifyOnboardingEmail() {
                   id="code"
                   inputMode="numeric"
                   autoComplete="one-time-code"
-                  placeholder="123456"
+                  placeholder="12345678"
                   value={code}
-                  onChange={(event) => setCode(event.target.value.replace(/\D/g, "").slice(0, 6))}
+                  onChange={(event) => setCode(event.target.value.replace(/\D/g, "").slice(0, 8))}
                   disabled={isLoading}
-                  maxLength={6}
+                  maxLength={8}
                 />
               </div>
 
