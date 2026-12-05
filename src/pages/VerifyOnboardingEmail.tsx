@@ -247,6 +247,11 @@ export default function VerifyOnboardingEmail() {
                 {isLoading ? "Confirming..." : "Confirm email"}
               </Button>
 
+              <p className="text-sm text-muted-foreground text-center">
+                If you haven't received the code, please check that {email} is the right email address and try again,
+                or resend the code.
+              </p>
+
               <Button
                 type="button"
                 variant="outline"
