@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DSP Onboard — Landing mockup B (Dashboard hero)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --background: hsl(222 47% 11%);
+      --foreground: hsl(210 40% 98%);
+      --card: hsl(222 47% 13%);
+      --sidebar: hsl(222 47% 9%);
+      --primary: hsl(217 91% 60%);
+      --primary-foreground: hsl(222 47% 11%);
+      --secondary: hsl(217 32% 25%);
+      --muted: hsl(217 32% 17.5%);
+      --muted-foreground: hsl(215 20% 65%);
+      --border: hsl(217 32% 20%);
+      --success: hsl(142 64% 45%);
+      --radius: 0.75rem;
+      --shadow-modern: 0 4px 6px -1px rgba(0,0,0,.3), 0 2px 4px -1px rgba(0,0,0,.2), 0 0 0 1px rgba(255,255,255,.05);
+      --shadow-modern-lg: 0 10px 15px -3px rgba(0,0,0,.4), 0 4px 6px -2px rgba(0,0,0,.3), 0 0 0 1px rgba(255,255,255,.05);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Inter', sans-serif; font-weight: 500; background: var(--background); color: var(--foreground); -webkit-font-smoothing: antialiased; overflow-x: hidden; }
+    h1, h2, h3 { font-weight: 700; letter-spacing: -0.02em; }
+    .layout { display: grid; grid-template-columns: 2fr 1fr; min-height: 100vh; }
+
+    .marketing { position: relative; padding: 3rem 3.5rem 4rem; overflow: hidden; }
+    .glow { position: absolute; width: 28rem; height: 28rem; border-radius: 999px; filter: blur(90px); opacity: .35; pointer-events: none; }
+    .glow.blue { background: var(--primary); top: -10rem; right: -6rem; }
+    .glow.green { background: var(--success); bottom: 10rem; left: -12rem; opacity: .18; }
+    .content { position: relative; }
+    .topline { display: flex; justify-content: space-between; align-items: center; margin-bottom: 3rem; }
+    .brand { display: flex; align-items: center; gap: .7rem; font-weight: 700; font-size: 1.2rem; }
+    .pill { font-size: .8rem; color: var(--success); border: 1px solid hsl(142 64% 45% / .4); background: hsl(142 64% 45% / .1); padding: .35rem .8rem; border-radius: 999px; font-weight: 600; }
+    .hero { text-align: center; max-width: 46rem; margin: 0 auto 2.5rem; }
+    .hero h1 { font-size: 3.4rem; line-height: 1.06; margin-bottom: 1.1rem; }
+    .hero h1 .grad { background: linear-gradient(90deg, var(--primary), var(--success)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+    .hero p { font-size: 1.12rem; color: var(--muted-foreground); line-height: 1.6; }
+
+    /* Fake dashboard */
+    .dash { background: var(--card); border: 2px solid var(--border); border-radius: 1.1rem; box-shadow: 0 30px 60px -15px rgba(0,0,0,.6), 0 0 0 1px rgba(255,255,255,.05); overflow: hidden; display: grid; grid-template-columns: 11rem 1fr; margin-bottom: 3.5rem; }
+    .dash-side { background: var(--sidebar); padding: 1rem .8rem; display: grid; gap: .5rem; align-content: start; border-right: 1px solid var(--border); }
+    .nav { font-size: .78rem; color: var(--muted-foreground); padding: .5rem .6rem; border-radius: .5rem; }
+    .nav.active { background: hsl(217 91% 60% / .15); color: var(--primary); font-weight: 700; }
+    .dash-main { padding: 1.2rem; display: grid; gap: 1rem; }
+    .dash-head { display: flex; justify-content: space-between; align-items: center; }
+    .dash-head b { font-size: 1rem; }
+    .dash-head span { font-size: .72rem; color: var(--muted-foreground); }
+    .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: .7rem; }
+    .kpi { background: var(--muted); border-radius: .7rem; padding: .8rem; }
+    .kpi small { display: block; color: var(--muted-foreground); font-size: .68rem; margin-bottom: .3rem; }
+    .kpi b { font-size: 1.2rem; }
+    .kpi em { font-style: normal; font-size: .68rem; color: var(--success); margin-left: .3rem; }
+    .dash-grid { display: grid; grid-template-columns: 1.6fr 1fr; gap: .8rem; }
+    .panel { background: var(--muted); border-radius: .7rem; padding: .9rem; }
+    .panel h4 { font-size: .78rem; margin-bottom: .7rem; }
+    .chart { display: flex; align-items: flex-end; gap: .4rem; height: 8rem; }
+    .chart div { flex: 1; border-radius: .3rem .3rem 0 0; background: linear-gradient(to top, var(--primary), hsl(217 91% 60% / .35)); }
+    .chart div.g { background: linear-gradient(to top, var(--success), hsl(142 64% 45% / .35)); }
+    .list-row { display: flex; justify-content: space-between; align-items: center; font-size: .72rem; padding: .45rem 0; border-bottom: 1px solid var(--border); }
+    .list-row:last-child { border: 0; }
+    .badge { font-size: .62rem; padding: .15rem .5rem; border-radius: 999px; font-weight: 700; }
+    .badge.new { background: hsl(217 91% 60% / .18); color: var(--primary); }
+    .badge.ok { background: hsl(142 64% 45% / .18); color: var(--success); }
+    .caption { text-align: center; font-size: .75rem; color: var(--muted-foreground); margin: -2.6rem 0 3rem; }
+
+    .features { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; margin-bottom: 3rem; }
+    .feature { background: var(--card); border: 2px solid var(--border); border-radius: 1rem; padding: 1.3rem; box-shadow: var(--shadow-modern); }
+    .feature h3 { font-size: 1.05rem; margin-bottom: .8rem; }
+    .feature ul { list-style: none; display: grid; gap: .55rem; }
+    .feature li { display: flex; gap: .6rem; font-size: .9rem; color: var(--muted-foreground); line-height: 1.45; }
+    .feature li::before { content: "✓"; flex: none; color: var(--success); font-weight: 800; }
+    .feature.wide { grid-column: span 2; }
+    .stats { display: flex; justify-content: space-around; text-align: center; padding: 1.5rem; border: 2px dashed var(--border); border-radius: 1rem; }
+    .stats b { display: block; font-size: 1.8rem; color: var(--primary); }
+    .stats span { color: var(--muted-foreground); font-size: .85rem; }
+    .footer-note { margin-top: 2rem; color: var(--muted-foreground); font-size: .85rem; }
+
+    /* Login panel (moved from Login.tsx) */
+    .login-panel { background: linear-gradient(180deg, var(--sidebar), var(--background)); border-left: 1px solid var(--border); display: flex; align-items: center; justify-content: center; padding: 2rem; position: sticky; top: 0; height: 100vh; }
+    .card { width: 100%; max-width: 26rem; background: var(--card); border: 2px solid var(--border); border-radius: 1rem; box-shadow: var(--shadow-modern-lg); padding: 2rem; position: relative; }
+    .card::before { content: ""; position: absolute; inset: -2px; border-radius: 1rem; padding: 2px; background: linear-gradient(135deg, var(--primary), transparent 40%, transparent 60%, var(--success)); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; pointer-events: none; }
+    .logo-wrap { display: flex; justify-content: center; margin-bottom: 1.75rem; }
+    .logo-box { padding: 1rem; border-radius: 1rem; background: hsl(217 91% 60% / .1); }
+    .card h2 { text-align: center; font-size: 2rem; margin-bottom: .5rem; }
+    .card .sub { text-align: center; color: var(--muted-foreground); margin-bottom: 1.75rem; }
+    label { display: block; font-weight: 600; margin-bottom: .45rem; }
+    .row { display: flex; justify-content: space-between; align-items: center; }
+    .row a { font-size: .85rem; color: var(--primary); text-decoration: none; }
+    input { width: 100%; height: 3rem; border-radius: var(--radius); border: 2px solid var(--border); background: var(--background); color: var(--foreground); padding: 0 .9rem; font: inherit; margin-bottom: 1.15rem; }
+    input:focus { outline: 2px solid var(--primary); outline-offset: 1px; }
+    .btn { width: 100%; height: 3rem; border-radius: var(--radius); font: inherit; font-weight: 700; cursor: pointer; }
+    .btn-primary { background: var(--primary); color: var(--primary-foreground); border: none; box-shadow: var(--shadow-modern); margin-bottom: .75rem; }
+    .btn-outline { background: transparent; color: var(--foreground); border: 2px solid var(--border); font-weight: 600; }
+    .card-foot { text-align: center; color: var(--muted-foreground); font-size: .8rem; margin-top: 1.25rem; }
+
+    @media (max-width: 1100px) {
+      .layout { grid-template-columns: 1fr; }
+      .login-panel { position: static; height: auto; order: -1; border-left: 0; }
+      .marketing { padding: 2.5rem 1.5rem; }
+      .features { grid-template-columns: 1fr; }
+      .feature.wide { grid-column: auto; }
+      .dash { grid-template-columns: 1fr; }
+      .dash-side { display: none; }
+      .kpis { grid-template-columns: repeat(2, 1fr); }
+      .dash-grid { grid-template-columns: 1fr; }
+      .hero h1 { font-size: 2.4rem; }
+    }
+  </style>
+</head>
+<body>
+  <div class="layout">
+    <main class="marketing">
+      <div class="glow blue"></div><div class="glow green"></div>
+      <div class="content">
+        <div class="topline">
+          <div class="brand">
+            <svg width="36" height="36" viewBox="0 0 40 40" aria-hidden="true"><rect x="2" y="2" width="36" height="36" rx="8" fill="none" stroke="hsl(217 91% 60%)" stroke-width="3"/><text x="8" y="27" font-family="Inter" font-weight="800" font-size="15" fill="hsl(217 91% 60%)">D</text><text x="20" y="27" font-family="Inter" font-weight="800" font-size="15" fill="hsl(142 64% 45%)">P</text></svg>
+            DSP Onboard
+          </div>
+          <span class="pill">● Live record for every driver</span>
+        </div>
+
+        <section class="hero">
+          <h1>Every driver, every payslip, <span class="grad">one clear view</span>.</h1>
+          <p>The delivery partner platform that takes a driver from application to approval to weekly pay, with your HR and finance teams working from the same live data.</p>
+        </section>
+
+        <div class="dash" role="img" aria-label="Placeholder screenshot of the admin dashboard">
+          <div class="dash-side">
+            <div class="nav active">Dashboard</div><div class="nav">Onboarding</div><div class="nav">Drivers</div><div class="nav">Staff</div><div class="nav">Invoices</div><div class="nav">Payslips</div><div class="nav">VAT &amp; reports</div>
+          </div>
+          <div class="dash-main">
+            <div class="dash-head"><b>Week 49 overview</b><span>Sample Company · placeholder data</span></div>
+            <div class="kpis">
+              <div class="kpi"><small>Active drivers</small><b>48</b><em>+3</em></div>
+              <div class="kpi"><small>Awaiting review</small><b>6</b></div>
+              <div class="kpi"><small>Pay this week</small><b>£31.2k</b></div>
+              <div class="kpi"><small>VAT reclaimable</small><b>£4.1k</b></div>
+            </div>
+            <div class="dash-grid">
+              <div class="panel"><h4>Weekly pay vs invoiced</h4>
+                <div class="chart"><div style="height:50%"></div><div class="g" style="height:42%"></div><div style="height:64%"></div><div class="g" style="height:58%"></div><div style="height:72%"></div><div class="g" style="height:66%"></div><div style="height:90%"></div><div class="g" style="height:84%"></div></div>
+              </div>
+              <div class="panel"><h4>Latest applications</h4>
+                <div class="list-row">Jordan B. <span class="badge new">Submitted</span></div>
+                <div class="list-row">Priya K. <span class="badge ok">Accepted</span></div>
+                <div class="list-row">Ali R. <span class="badge new">Submitted</span></div>
+                <div class="list-row">Kev M. <span class="badge ok">Accepted</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <p class="caption">Screenshot placeholder — admin insights dashboard</p>
+
+        <div class="features">
+          <div class="feature"><h3>Driver onboarding</h3><ul><li>Self sign-up with email code</li><li>Licence, passport and photo uploads</li><li>Approve, reject or request changes</li></ul></div>
+          <div class="feature"><h3>Driver management</h3><ul><li>One profile per driver</li><li>Incidents and messages in one place</li><li>Company data kept separate</li></ul></div>
+          <div class="feature"><h3>Staff management</h3><ul><li>Admin, HR and finance logins</li><li>Role-based access to each page</li><li>Remove access the day they leave</li></ul></div>
+          <div class="feature wide"><h3>Invoicing &amp; pay</h3><ul><li>Upload route invoices for each pay period</li><li>Pay rates, adjustments and deductions in one place</li><li>Payslips published straight to each driver's app</li></ul></div>
+          <div class="feature"><h3>VAT</h3><ul><li>VAT tracked on invoices and expenses</li><li>Reports ready for your accountant</li></ul></div>
+        </div>
+
+        <div class="stats">
+          <div><b>1</b><span>record per driver</span></div>
+          <div><b>3</b><span>team roles built in</span></div>
+          <div><b>0</b><span>spreadsheets on pay day</span></div>
+        </div>
+        <p class="footer-note">Mockup B — dashboard-led hero with glow accents and feature cards. Placeholder content only.</p>
+      </div>
+    </main>
+
+    <aside class="login-panel">
+      <div class="card">
+        <div class="logo-wrap"><div class="logo-box">
+          <svg width="96" height="96" viewBox="0 0 40 40" aria-label="DSP logo"><rect x="2" y="2" width="36" height="36" rx="8" fill="none" stroke="hsl(217 91% 60%)" stroke-width="2.5"/><text x="8" y="27" font-family="Inter" font-weight="800" font-size="15" fill="hsl(217 91% 60%)">D</text><text x="20" y="27" font-family="Inter" font-weight="800" font-size="15" fill="hsl(142 64% 45%)">P</text></svg>
+        </div></div>
+        <h2>DSP Portal</h2>
+        <p class="sub">Sign in to access your deliveries</p>
+        <form onsubmit="return false">
+          <label for="email">Email</label>
+          <input id="email" type="email" placeholder="driver@example.com" />
+          <div class="row"><label for="password">Password</label><a href="#">Forgot your password?</a></div>
+          <input id="password" type="password" />
+          <button class="btn btn-primary" type="submit">Sign In</button>
+          <button class="btn btn-outline" type="button">Onboarding</button>
+        </form>
+        <p class="card-foot">New driver? Choose Onboarding to apply.</p>
+      </div>
+    </aside>
+  </div>
+</body>
+</html>

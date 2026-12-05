@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DSP Onboard — Landing mockup C (Workflow)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --background: hsl(222 47% 11%);
+      --foreground: hsl(210 40% 98%);
+      --card: hsl(222 47% 13%);
+      --sidebar: hsl(222 47% 9%);
+      --primary: hsl(217 91% 60%);
+      --primary-foreground: hsl(222 47% 11%);
+      --secondary: hsl(217 32% 25%);
+      --muted: hsl(217 32% 17.5%);
+      --muted-foreground: hsl(215 20% 65%);
+      --border: hsl(217 32% 20%);
+      --success: hsl(142 64% 45%);
+      --radius: 0.75rem;
+      --shadow-modern: 0 4px 6px -1px rgba(0,0,0,.3), 0 2px 4px -1px rgba(0,0,0,.2), 0 0 0 1px rgba(255,255,255,.05);
+      --shadow-modern-lg: 0 10px 15px -3px rgba(0,0,0,.4), 0 4px 6px -2px rgba(0,0,0,.3), 0 0 0 1px rgba(255,255,255,.05);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Inter', sans-serif; font-weight: 500; background: var(--background); color: var(--foreground); -webkit-font-smoothing: antialiased; }
+    h1, h2, h3 { font-weight: 700; letter-spacing: -0.02em; }
+    .layout { display: grid; grid-template-columns: 2fr 1fr; min-height: 100vh; }
+
+    .marketing { padding: 0 0 4rem; }
+    .band { background: linear-gradient(135deg, hsl(217 91% 60% / .22), hsl(142 64% 45% / .12) 70%, transparent), var(--sidebar); border-bottom: 1px solid var(--border); padding: 2.5rem 3.5rem 3rem; }
+    .brand { display: flex; align-items: center; gap: .7rem; font-weight: 700; font-size: 1.15rem; margin-bottom: 2.75rem; }
+    .hero { display: grid; grid-template-columns: 1.2fr 1fr; gap: 2.5rem; align-items: center; }
+    .hero h1 { font-size: 3rem; line-height: 1.08; margin-bottom: 1rem; }
+    .hero h1 span { color: var(--success); }
+    .hero p { color: var(--muted-foreground); font-size: 1.08rem; line-height: 1.6; margin-bottom: 1.5rem; }
+    .ticks { list-style: none; display: grid; gap: .65rem; }
+    .ticks li { display: flex; gap: .7rem; align-items: center; font-weight: 600; }
+    .ticks li::before { content: "✓"; flex: none; width: 1.5rem; height: 1.5rem; display: grid; place-items: center; border-radius: .45rem; background: var(--success); color: var(--primary-foreground); font-size: .8rem; font-weight: 800; }
+    .phone { justify-self: center; width: 15rem; height: 26rem; border-radius: 2rem; border: 3px solid var(--secondary); background: var(--card); box-shadow: var(--shadow-modern-lg); padding: 1.1rem; display: grid; align-content: start; gap: .7rem; }
+    .phone .notch { width: 5rem; height: .45rem; border-radius: 999px; background: var(--secondary); justify-self: center; margin-bottom: .4rem; }
+    .phone .title { font-size: .85rem; font-weight: 700; }
+    .phone .step { display: flex; justify-content: space-between; align-items: center; background: var(--muted); border-radius: .6rem; padding: .6rem .7rem; font-size: .72rem; }
+    .phone .done { color: var(--success); font-weight: 800; }
+    .phone .todo { color: var(--muted-foreground); }
+    .phone .cta { margin-top: .4rem; background: var(--primary); color: var(--primary-foreground); text-align: center; padding: .65rem; border-radius: .6rem; font-size: .78rem; font-weight: 700; }
+    .phone-cap { text-align: center; font-size: .72rem; color: var(--muted-foreground); margin-top: .6rem; }
+
+    .section { padding: 3rem 3.5rem 0; }
+    .section h2 { font-size: 1.6rem; margin-bottom: .4rem; }
+    .section .sub { color: var(--muted-foreground); margin-bottom: 2rem; }
+    .timeline { display: grid; grid-template-columns: repeat(5, 1fr); gap: .9rem; position: relative; }
+    .timeline::before { content: ""; position: absolute; top: 1.15rem; left: 6%; right: 6%; height: 2px; background: linear-gradient(90deg, var(--primary), var(--success)); }
+    .stage { position: relative; text-align: center; }
+    .dot { width: 2.3rem; height: 2.3rem; margin: 0 auto .9rem; border-radius: 999px; background: var(--background); border: 2px solid var(--primary); display: grid; place-items: center; font-weight: 800; font-size: .85rem; color: var(--primary); }
+    .stage:last-child .dot { border-color: var(--success); color: var(--success); }
+    .stage h3 { font-size: .95rem; margin-bottom: .35rem; }
+    .stage p { font-size: .8rem; color: var(--muted-foreground); line-height: 1.45; }
+
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1.1rem; }
+    .tile { background: var(--card); border: 2px solid var(--border); border-radius: 1rem; padding: 1.4rem; box-shadow: var(--shadow-modern); }
+    .tile .tag { display: inline-block; font-size: .7rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--primary); margin-bottom: .5rem; }
+    .tile h3 { font-size: 1.1rem; margin-bottom: .5rem; }
+    .tile p { color: var(--muted-foreground); font-size: .9rem; line-height: 1.5; margin-bottom: .9rem; }
+    .tile ul { list-style: none; display: grid; gap: .45rem; }
+    .tile li { display: flex; gap: .55rem; font-size: .86rem; }
+    .tile li::before { content: "✓"; color: var(--success); font-weight: 800; }
+
+    .strip { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; }
+    .shot { border-radius: .9rem; border: 2px solid var(--border); background: repeating-linear-gradient(135deg, var(--card), var(--card) 12px, hsl(222 47% 14.5%) 12px, hsl(222 47% 14.5%) 24px); height: 11rem; display: grid; place-items: center; text-align: center; padding: 1rem; }
+    .shot span { background: var(--sidebar); border: 1px solid var(--border); padding: .45rem .8rem; border-radius: .5rem; font-size: .75rem; color: var(--muted-foreground); }
+    .quote { margin-top: 2.5rem; padding: 1.5rem 1.75rem; border-left: 4px solid var(--success); background: var(--card); border-radius: 0 1rem 1rem 0; }
+    .quote p { font-size: 1.05rem; line-height: 1.6; margin-bottom: .6rem; }
+    .quote small { color: var(--muted-foreground); }
+    .footer-note { padding: 2rem 3.5rem 0; color: var(--muted-foreground); font-size: .85rem; }
+
+    /* Login panel (moved from Login.tsx) */
+    .login-panel { background: var(--card); border-left: 1px solid var(--border); display: flex; flex-direction: column; justify-content: center; padding: 2rem; position: sticky; top: 0; height: 100vh; }
+    .card { width: 100%; max-width: 26rem; margin: 0 auto; background: var(--background); border: 2px solid var(--border); border-radius: 1rem; box-shadow: var(--shadow-modern-lg); padding: 2rem; }
+    .logo-wrap { display: flex; justify-content: center; margin-bottom: 1.5rem; }
+    .logo-box { padding: 1rem; border-radius: 1rem; background: hsl(217 91% 60% / .1); }
+    .card h2 { text-align: center; font-size: 2rem; margin-bottom: .5rem; }
+    .card .sub { text-align: center; color: var(--muted-foreground); margin-bottom: 1.75rem; }
+    label { display: block; font-weight: 600; margin-bottom: .45rem; }
+    .row { display: flex; justify-content: space-between; align-items: center; }
+    .row a { font-size: .85rem; color: var(--primary); text-decoration: none; }
+    input { width: 100%; height: 3rem; border-radius: var(--radius); border: 2px solid var(--border); background: var(--card); color: var(--foreground); padding: 0 .9rem; font: inherit; margin-bottom: 1.15rem; }
+    input:focus { outline: 2px solid var(--primary); outline-offset: 1px; }
+    .btn { width: 100%; height: 3rem; border-radius: var(--radius); font: inherit; font-weight: 700; cursor: pointer; }
+    .btn-primary { background: var(--primary); color: var(--primary-foreground); border: none; box-shadow: var(--shadow-modern); margin-bottom: .75rem; }
+    .btn-outline { background: transparent; color: var(--foreground); border: 2px solid var(--success); font-weight: 600; }
+    .roles { max-width: 26rem; margin: 1.25rem auto 0; display: flex; justify-content: center; gap: .5rem; flex-wrap: wrap; }
+    .roles span { font-size: .72rem; color: var(--muted-foreground); border: 1px solid var(--border); padding: .25rem .6rem; border-radius: 999px; }
+
+    @media (max-width: 1100px) {
+      .layout { grid-template-columns: 1fr; }
+      .login-panel { position: static; height: auto; order: -1; border-left: 0; }
+      .band, .section, .footer-note { padding-left: 1.5rem; padding-right: 1.5rem; }
+      .hero, .grid2, .strip { grid-template-columns: 1fr; }
+      .timeline { grid-template-columns: 1fr; text-align: left; }
+      .timeline::before { display: none; }
+      .stage { display: grid; grid-template-columns: 2.3rem 1fr; gap: .9rem; text-align: left; }
+      .dot { margin: 0; }
+      .hero h1 { font-size: 2.3rem; }
+    }
+  </style>
+</head>
+<body>
+  <div class="layout">
+    <main class="marketing">
+      <div class="band">
+        <div class="brand">
+          <svg width="36" height="36" viewBox="0 0 40 40" aria-hidden="true"><rect x="2" y="2" width="36" height="36" rx="8" fill="none" stroke="hsl(217 91% 60%)" stroke-width="3"/><text x="8" y="27" font-family="Inter" font-weight="800" font-size="15" fill="hsl(217 91% 60%)">D</text><text x="20" y="27" font-family="Inter" font-weight="800" font-size="15" fill="hsl(142 64% 45%)">P</text></svg>
+          DSP Onboard
+        </div>
+        <div class="hero">
+          <div>
+            <h1>From first application to <span>payday</span>, without the paperwork.</h1>
+            <p>Drivers apply from their phone. Your office reviews, approves and pays them from one system built for delivery service partners.</p>
+            <ul class="ticks">
+              <li>Driver onboarding</li>
+              <li>Driver management</li>
+              <li>Staff management</li>
+              <li>Invoicing &amp; payslips</li>
+              <li>VAT tracking</li>
+            </ul>
+          </div>
+          <div>
+            <div class="phone" role="img" aria-label="Placeholder screenshot of the driver onboarding app">
+              <div class="notch"></div>
+              <div class="title">Your application</div>
+              <div class="step">Email verified <span class="done">✓</span></div>
+              <div class="step">Personal details <span class="done">✓</span></div>
+              <div class="step">Driving licence <span class="done">✓</span></div>
+              <div class="step">Right to work <span class="todo">Next</span></div>
+              <div class="step">Identity &amp; DBS <span class="todo">—</span></div>
+              <div class="cta">Continue application</div>
+            </div>
+            <p class="phone-cap">Screenshot placeholder — driver onboarding on mobile</p>
+          </div>
+        </div>
+      </div>
+
+      <section class="section">
+        <h2>One record, from invite to payday</h2>
+        <p class="sub">Every step updates the same driver record, so nothing gets typed twice.</p>
+        <div class="timeline">
+          <div class="stage"><div class="dot">1</div><div><h3>Apply</h3><p>Driver creates an account and confirms their email with a one-time code.</p></div></div>
+          <div class="stage"><div class="dot">2</div><div><h3>Upload</h3><p>Licence, passport, photo and DVLA code, saved as they go.</p></div></div>
+          <div class="stage"><div class="dot">3</div><div><h3>Review</h3><p>HR approves, rejects with a comment, or asks for a resubmission.</p></div></div>
+          <div class="stage"><div class="dot">4</div><div><h3>Manage</h3><p>Profiles, incidents and messages live on the driver's record.</p></div></div>
+          <div class="stage"><div class="dot">£</div><div><h3>Pay</h3><p>Invoices, pay rates and VAT become payslips drivers can open.</p></div></div>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="grid2">
+          <div class="tile"><span class="tag">For HR</span><h3>Onboarding without the chasing</h3><p>See every application and its status in one list.</p><ul><li>Applicants save progress and come back later</li><li>Rejections carry a reason the driver can act on</li><li>Accepted drivers move straight into driver management</li></ul></div>
+          <div class="tile"><span class="tag">For finance</span><h3>The weekly pay run, without the spreadsheet</h3><p>Turn route invoices into accurate driver pay.</p><ul><li>Pay rates, adjustments and deductions in one place</li><li>VAT tracked on invoices and expenses</li><li>Insights and reports ready to export</li></ul></div>
+          <div class="tile"><span class="tag">For admins</span><h3>The right access for every role</h3><p>Admin, HR, finance and driver logins, each seeing only their own pages.</p><ul><li>Add or remove staff in seconds</li><li>Each company's data kept separate</li></ul></div>
+          <div class="tile"><span class="tag">For drivers</span><h3>Everything on their phone</h3><p>Payslips, messages and incident reports in one app.</p><ul><li>Payslips published as soon as they're approved</li><li>Incidents and messages in the same app</li></ul></div>
+        </div>
+      </section>
+
+      <section class="section">
+        <h2>App insights</h2>
+        <p class="sub">Placeholder screenshot blocks — swap in real captures.</p>
+        <div class="strip">
+          <div class="shot"><span>Screenshot — Finance insights</span></div>
+          <div class="shot"><span>Screenshot — Onboarding review</span></div>
+          <div class="shot"><span>Screenshot — Driver payslip</span></div>
+        </div>
+        <div class="quote">
+          <p>"We stopped chasing documents over WhatsApp. Drivers apply, we approve, and pay day comes straight out of the same system."</p>
+          <small>Placeholder testimonial — Operations manager, UK delivery service partner</small>
+        </div>
+      </section>
+      <p class="footer-note">Mockup C — workflow timeline with role-based tiles. Placeholder content only.</p>
+    </main>
+
+    <aside class="login-panel">
+      <div class="card">
+        <div class="logo-wrap"><div class="logo-box">
+          <svg width="88" height="88" viewBox="0 0 40 40" aria-label="DSP logo"><rect x="2" y="2" width="36" height="36" rx="8" fill="none" stroke="hsl(217 91% 60%)" stroke-width="2.5"/><text x="8" y="27" font-family="Inter" font-weight="800" font-size="15" fill="hsl(217 91% 60%)">D</text><text x="20" y="27" font-family="Inter" font-weight="800" font-size="15" fill="hsl(142 64% 45%)">P</text></svg>
+        </div></div>
+        <h2>DSP Portal</h2>
+        <p class="sub">Sign in to access your deliveries</p>
+        <form onsubmit="return false">
+          <label for="email">Email</label>
+          <input id="email" type="email" placeholder="driver@example.com" />
+          <div class="row"><label for="password">Password</label><a href="#">Forgot your password?</a></div>
+          <input id="password" type="password" />
+          <button class="btn btn-primary" type="submit">Sign In</button>
+          <button class="btn btn-outline" type="button">Onboarding</button>
+        </form>
+      </div>
+      <div class="roles"><span>Drivers</span><span>HR</span><span>Finance</span><span>Admins</span></div>
+    </aside>
+  </div>
+</body>
+</html>
