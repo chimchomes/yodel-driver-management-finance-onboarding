@@ -1,7 +1,11 @@
-// Demo Yodel self-billing invoice PDF for 1-7 Dec 2025.
+// Demo Yodel self-billing invoice PDF for one week.
 //
 // Run from the project root:
 //   node "supabase/4 - demo data/generate_demo_invoice_pdf.mjs"
+//
+// It asks for the week-beginning date and the invoice date (dd/mm/yyyy) and
+// the random seed (Enter keeps DEMO_SEED if set, otherwise 20251201). The
+// period is the week-beginning date plus six days.
 //
 // Writes _setup/YODEL_INVOICE_DEMO_<invoice no>.pdf. Nothing is uploaded and
 // no database rows are touched.
@@ -18,22 +22,26 @@
 //     across pages.
 //   - Quantities read "<total> <qty padded to 3> @ <rate>"; unpaid parcels
 //     get their own "@ 0.00" entry.
+//   - "Payment Period :" must read "01 Dec 25 - 07 Dec 25" and "Date :" must
+//     read "16 Dec 2025". The ordinal "1st Dec 25 to 7th Dec 25" style is only
+//     for page headings, which the parser does not read.
 //
 // Drivers and tours are the ten demo drivers from demo_seed.sql
 // (DX9001-DX9010 on WB61-WB70). Parcel counts come from a seeded generator;
-// set DEMO_SEED to get different figures.
+// a different seed gives different figures.
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { stdin, stdout } from "node:process";
+import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
 const INVOICE_NO = "293418";
-const INVOICE_DATE = "16 Dec 2025";
-const PERIOD_START = Date.UTC(2025, 11, 1);
 const DAYS = 7;
+const DEFAULT_SEED = Number(process.env.DEMO_SEED ?? 20251201);
 const OUT = join(root, "_setup", `YODEL_INVOICE_DEMO_${INVOICE_NO}.pdf`);
 
 // Yodel rate card, in pence.
@@ -61,6 +69,55 @@ const DRIVERS = [
 }));
 
 // ---------------------------------------------------------------------------
+// Prompts
+// ---------------------------------------------------------------------------
+
+function parseDmy(input) {
+  const m = input.trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})$/);
+  if (!m) return null;
+  const day = Number(m[1]);
+  const month = Number(m[2]);
+  const year = m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3]);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  const valid = date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+  return valid ? date : null;
+}
+
+// The line iterator buffers input, so answers piped in all at once are not lost.
+const rl = createInterface({ input: stdin });
+const lines = rl[Symbol.asyncIterator]();
+
+async function ask(question) {
+  stdout.write(question);
+  const { value, done } = await lines.next();
+  if (done) throw new Error("Input ended before all questions were answered.");
+  if (!stdin.isTTY) stdout.write(`${value}\n`);
+  return value;
+}
+
+async function askDate(question) {
+  for (;;) {
+    const date = parseDmy(await ask(question));
+    if (date) return date;
+    console.log("  Enter a real date as day/month/year, e.g. 01/12/2025.");
+  }
+}
+
+async function askSeed(question, fallback) {
+  for (;;) {
+    const answer = (await ask(question)).trim();
+    if (answer === "") return fallback;
+    if (/^-?\d+$/.test(answer)) return Number(answer);
+    console.log("  Enter a whole number, or press Enter for the default.");
+  }
+}
+
+const weekStart = await askDate("Week-beginning date (dd/mm/yyyy): ");
+const invoiceDate = await askDate("Invoice date (dd/mm/yyyy): ");
+const seed = await askSeed(`Random seed [${DEFAULT_SEED}]: `, DEFAULT_SEED);
+rl.close();
+
+// ---------------------------------------------------------------------------
 // Data
 // ---------------------------------------------------------------------------
 
@@ -75,7 +132,7 @@ function mulberry32(seed) {
   };
 }
 
-const rand = mulberry32(Number(process.env.DEMO_SEED ?? 20251201));
+const rand = mulberry32(seed);
 const int = (lo, hi) => lo + Math.floor(rand() * (hi - lo + 1));
 const pick = (arr) => arr[Math.floor(rand() * arr.length)];
 
@@ -89,7 +146,7 @@ const line = (sg, total, unpaid, rate) => ({
 
 const days = [];
 for (let d = 0; d < DAYS; d++) {
-  const date = new Date(PERIOD_START + d * 86_400_000);
+  const date = new Date(weekStart.getTime() + d * 86_400_000);
   const sunday = date.getUTCDay() === 0;
   const blocks = [];
 
@@ -113,16 +170,19 @@ const regularOf = (b) => b.lines.find((l) => l.sg === "Regular Delivery");
 
 const adjustments = [];
 {
-  const sundayBlock = pick(days[DAYS - 1].blocks);
-  const reg = regularOf(sundayBlock);
-  adjustments.push({
-    date: days[DAYS - 1].date,
-    driver: sundayBlock.driver,
-    parcel: "",
-    type: "Premium Operating Payment",
-    pence: Math.round((reg.total - reg.unpaid) * RATE.regular * 0.25),
-    description: `x1.25 rate uplift for all new volume delivered on Sunday ${dmy(days[DAYS - 1].date)}`,
-  });
+  const sunday = days.find((day) => day.date.getUTCDay() === 0);
+  if (sunday.blocks.length) {
+    const sundayBlock = pick(sunday.blocks);
+    const reg = regularOf(sundayBlock);
+    adjustments.push({
+      date: sunday.date,
+      driver: sundayBlock.driver,
+      parcel: "",
+      type: "Premium Operating Payment",
+      pence: Math.round((reg.total - reg.unpaid) * RATE.regular * 0.25),
+      description: `x1.25 rate uplift for all new volume delivered on Sunday ${dmy(sunday.date)}`,
+    });
+  }
 
   const weekday = allBlocks.filter((b) => b.date.getUTCDay() !== 0);
 
@@ -195,10 +255,22 @@ function dmy(date, shortYear = false) {
   return `${dd}/${mm}/${shortYear ? yyyy.slice(2) : yyyy}`;
 }
 
+// Three-letter months: en-GB locale formatting gives "Sept", which the parser rejects.
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const mon = (date) => MONTHS[date.getUTCMonth()];
+const yy = (date) => String(date.getUTCFullYear()).slice(2);
+
 function dMonY(date) {
-  const mon = date.toLocaleString("en-GB", { month: "short", timeZone: "UTC" });
-  return `${String(date.getUTCDate()).padStart(2, "0")} ${mon} ${String(date.getUTCFullYear()).slice(2)}`;
+  return `${String(date.getUTCDate()).padStart(2, "0")} ${mon(date)} ${yy(date)}`;
 }
+
+function ordinal(n) {
+  const teen = n % 100 >= 11 && n % 100 <= 13;
+  const suffix = teen ? "th" : ({ 1: "st", 2: "nd", 3: "rd" }[n % 10] ?? "th");
+  return `${n}${suffix}`;
+}
+
+const ordinalDate = (date) => `${ordinal(date.getUTCDate())} ${mon(date)} ${yy(date)}`;
 
 const weekdayName = (date) => date.toLocaleString("en-GB", { weekday: "long", timeZone: "UTC" });
 const qty = (n) => String(n).padStart(3, "0");
@@ -206,6 +278,8 @@ const rateText = (pence) => (pence / 100).toFixed(2);
 
 const periodEnd = days[DAYS - 1].date;
 const periodLong = `${dMonY(days[0].date)} - ${dMonY(periodEnd)}`;
+const periodHeading = `${ordinalDate(days[0].date)} to ${ordinalDate(periodEnd)}`;
+const invoiceDateText = `${invoiceDate.getUTCDate()} ${mon(invoiceDate)} ${invoiceDate.getUTCFullYear()}`;
 
 // ---------------------------------------------------------------------------
 // PDF
@@ -269,7 +343,7 @@ function band(page, y, x1, x2) {
   field("SVC :", "Waltham Cross Service", 407.7, 684);
   text(p, "Centre", 483.7, 674);
   field("Invoice No :", INVOICE_NO, 407.7, 662);
-  field("Date :", INVOICE_DATE, 407.7, 652);
+  field("Date :", invoiceDateText, 407.7, 652);
   field("Supplier ID :", "O074666", 407.7, 640);
   field("VAT Reg No :", "GB331520545", 407.7, 630);
   field("Contract ID(s) :", "336602", 407.7, 618);
@@ -302,7 +376,7 @@ function band(page, y, x1, x2) {
 let page = addPage();
 let y = 766;
 {
-  text(page, periodLong, 572, 768, { align: "right" });
+  text(page, periodHeading, 572, 768, { align: "right" });
   text(page, "Week Summary", 22.5, 766, { size: 11, f: bold });
 
   const cols = { delivered: 232, collected: 297, sacks: 362, packets: 427, amount: 566 };
@@ -351,6 +425,7 @@ let y = 766;
   text(page, money(net), cols.amount, y, { f: bold, align: "right" });
 
   y -= 46;
+  text(page, periodHeading, 572, y + 2, { align: "right" });
   text(page, "Daily Breakdown", 22.5, y, { size: 11, f: bold });
   y -= 22;
   band(page, y, 22.5, 572);
@@ -437,7 +512,7 @@ text(page, money(preAdj), AMOUNT_X, y, { f: bold, align: "right" });
 // Last page (landscape): Manual Adjustments detail.
 {
   const p = addPage(LANDSCAPE);
-  text(p, periodLong, 819, 520, { align: "right" });
+  text(p, periodHeading, 819, 520, { align: "right" });
   text(p, "Manual Adjustments", 22.5, 518, { size: 11, f: bold });
 
   let ay = 486;
@@ -487,7 +562,7 @@ writeFileSync(OUT, await doc.save());
 // Report
 // ---------------------------------------------------------------------------
 
-console.log(`Invoice No ${INVOICE_NO}, dated ${INVOICE_DATE}, period ${periodLong}`);
+console.log(`\nInvoice No ${INVOICE_NO}, dated ${invoiceDateText}, period ${periodHeading}, seed ${seed}`);
 console.log(`Written to ${OUT} (${pages.length} pages)\n`);
 console.log("Operator  Tour  Driver            Delivered Collected Packets   Amount");
 for (const w of weekly) {
