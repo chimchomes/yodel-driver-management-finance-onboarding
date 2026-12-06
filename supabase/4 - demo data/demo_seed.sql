@@ -7,6 +7,13 @@
 -- Target company: set v_tenant below to a tenants.id. Left as NULL, the
 -- oldest active tenant is used.
 --
+-- Driver logins: this script leaves driver_profiles.user_id null. Afterwards
+-- run demo_logins.mjs (same folder) from the project root:
+--   node "supabase/4 - demo data/demo_logins.mjs"
+-- It creates each driver's Auth account through the admin API, adds the
+-- driver role in user_roles, then links driver_profiles.user_id.
+-- The accounts have no password set.
+--
 -- What it inserts (all on the target tenant):
 --   10 driver_profiles      DX9001-DX9010 on tours WB61-WB70, each with a
 --                           National Insurance number and passport number.
