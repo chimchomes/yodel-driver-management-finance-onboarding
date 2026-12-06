@@ -59,9 +59,20 @@ const formSchema = z.object({
 
 type FormData = z.infer<typeof formSchema>;
 
+type ExistingSession = Partial<FormData> & {
+  id?: string;
+  status?: string;
+  completed?: boolean | null;
+  current_step?: number | null;
+  rejection_comment?: string | null;
+  [column: string]: unknown;
+};
+
 interface Props {
-  existingSession?: any;
+  existingSession?: ExistingSession;
 }
+
+type FunctionsHttpErrorLike = { context?: { json?: () => Promise<{ error?: string } | null> } };
 
 interface TenantOption {
   id: string;
@@ -285,10 +296,10 @@ const OnboardingFormOwn = ({ existingSession }: Props) => {
         } else if (!selectedTenantId && tenantRows.length === 1) {
           setValue("tenant_id", tenantRows[0].id, { shouldValidate: true });
         }
-      } catch (error: any) {
+      } catch (error) {
         toast({
           title: "Could not load companies",
-          description: error.message || "Please try again.",
+          description: (error as Error).message || "Please try again.",
           variant: "destructive",
         });
       } finally {
@@ -352,7 +363,7 @@ const OnboardingFormOwn = ({ existingSession }: Props) => {
       setValue(fieldName as keyof FormData, filePath);
       
       return filePath;
-    } catch (error: any) {
+    } catch (error) {
       console.error(`Error uploading ${fieldName}:`, error);
       toast({
         title: "Upload failed",
@@ -385,7 +396,7 @@ const OnboardingFormOwn = ({ existingSession }: Props) => {
       const tenantIdToUse = data.tenant_id || existingSession?.tenant_id || null;
 
       // Clean up empty strings
-      const cleanedData: any = {};
+      const cleanedData: Record<string, unknown> = {};
       Object.entries(data).forEach(([key, value]) => {
         if (value === "" || value === undefined || value === null) {
           cleanedData[key] = null;
@@ -417,7 +428,12 @@ const OnboardingFormOwn = ({ existingSession }: Props) => {
 
       if (upsertError) {
         let detail = upsertError.message;
-        try { const body = await (upsertError as any).context?.json?.(); if (body?.error) detail = body.error; } catch {}
+        try {
+          const body = await (upsertError as FunctionsHttpErrorLike).context?.json?.();
+          if (body?.error) detail = body.error;
+        } catch {
+          // Response body was not JSON; keep the generic error message.
+        }
         throw new Error(detail);
       }
 
@@ -483,10 +499,10 @@ const OnboardingFormOwn = ({ existingSession }: Props) => {
         title: "Resubmission started",
         description: "Your application is now editable. Please make your updates and submit again.",
       });
-    } catch (error: any) {
+    } catch (error) {
       toast({
         title: "Could not start resubmission",
-        description: error.message,
+        description: (error as Error).message,
         variant: "destructive",
       });
     } finally {
@@ -582,9 +598,9 @@ const OnboardingFormOwn = ({ existingSession }: Props) => {
           navigate('/onboarding?reset=true');
         }
       }
-    } catch (error: any) {
+    } catch (error) {
       console.error('Error:', error);
-      toast({ title: "Error", description: error.message, variant: "destructive" });
+      toast({ title: "Error", description: (error as Error).message, variant: "destructive" });
     } finally {
       setIsSubmitting(false);
     }
@@ -886,7 +902,7 @@ const OnboardingFormOwn = ({ existingSession }: Props) => {
                   <div>
                     <Label className={readOnlyLabelClass} htmlFor="driver_availability">Driver Availability</Label>
                     <Select
-                      onValueChange={(value) => setValue("driver_availability", value as any)}
+                      onValueChange={(value) => setValue("driver_availability", value as FormData["driver_availability"])}
                       defaultValue={watch("driver_availability")}
                       disabled={isReadOnly || isRejectedReadOnly}
                     >

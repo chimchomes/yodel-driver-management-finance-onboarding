@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useListPagination } from "@/hooks/useListPagination";
 import { ListPaginationBar } from "@/components/ListPaginationBar";
 import { supabase } from "@/integrations/supabase/client";
@@ -92,10 +92,44 @@ export function OnboardingApplications() {
     pageSize: appsPageSize,
   } = useListPagination(applications, String(applications.length));
 
+  const loadApplications = useCallback(async () => {
+    if (tenantLoading) return;
+    if (!isMasterAdmin && !tenant?.id) {
+      setApplications([]);
+      setIsLoading(false);
+      return;
+    }
+
+    try {
+      let query = supabase
+        .from("onboarding_sessions")
+        .select("*")
+        .order("created_at", { ascending: false });
+
+      if (!isMasterAdmin && tenant?.id) {
+        query = query.eq("tenant_id", tenant.id);
+      }
+
+      const { data, error } = await query;
+
+      if (error) throw error;
+
+      setApplications(data || []);
+    } catch (error) {
+      toast({
+        title: "Error loading applications",
+        description: (error as Error).message,
+        variant: "destructive",
+      });
+    } finally {
+      setIsLoading(false);
+    }
+  }, [tenant?.id, tenantLoading, isMasterAdmin, toast]);
+
   useEffect(() => {
     if (tenantLoading) return;
     loadApplications();
-  }, [tenant?.id, tenantLoading, isMasterAdmin]);
+  }, [tenantLoading, loadApplications]);
 
   useEffect(() => {
     setRevealedDocs({});
@@ -134,40 +168,6 @@ export function OnboardingApplications() {
 
     void loadDocumentUrls();
   }, [selectedApp]);
-
-  const loadApplications = async () => {
-    if (tenantLoading) return;
-    if (!isMasterAdmin && !tenant?.id) {
-      setApplications([]);
-      setIsLoading(false);
-      return;
-    }
-
-    try {
-      let query = supabase
-        .from("onboarding_sessions")
-        .select("*")
-        .order("created_at", { ascending: false });
-
-      if (!isMasterAdmin && tenant?.id) {
-        query = query.eq("tenant_id", tenant.id);
-      }
-
-      const { data, error } = await query;
-
-      if (error) throw error;
-
-      setApplications(data || []);
-    } catch (error: any) {
-      toast({
-        title: "Error loading applications",
-        description: error.message,
-        variant: "destructive",
-      });
-    } finally {
-      setIsLoading(false);
-    }
-  };
 
   const updateStatus = async (
     id: string,
@@ -312,7 +312,7 @@ export function OnboardingApplications() {
               ? new Date(session.passport_expiry_date as string).toISOString().split("T")[0]
               : null;
 
-          const driverData: Record<string, any> = {
+          const driverData: Record<string, unknown> = {
             user_id: session.user_id,
             email: session.email,
             name: fullName || session.email,
@@ -392,10 +392,10 @@ export function OnboardingApplications() {
 
       loadApplications();
       setSelectedApp(null);
-    } catch (error: any) {
+    } catch (error) {
       toast({
         title: "Error updating application",
-        description: error.message,
+        description: (error as Error).message,
         variant: "destructive",
       });
     }
