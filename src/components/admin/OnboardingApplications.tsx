@@ -6,7 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
-import { CheckCircle, XCircle, Eye } from "lucide-react";
+import { CheckCircle, XCircle, Eye, RotateCcw } from "lucide-react";
 import { useTenant } from "@/contexts/TenantContext";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -75,6 +75,7 @@ export function OnboardingApplications() {
   const [revealedDocs, setRevealedDocs] = useState<Record<string, boolean>>({});
   const [loadingDocs, setLoadingDocs] = useState(false);
   const [showRejectDialog, setShowRejectDialog] = useState(false);
+  const [reviewAction, setReviewAction] = useState<"rejected" | "re-submit">("rejected");
   const [rejectingApp, setRejectingApp] = useState<OnboardingSession | null>(null);
   const [rejectionComment, setRejectionComment] = useState("");
   const [isSubmittingReject, setIsSubmittingReject] = useState(false);
@@ -180,8 +181,18 @@ export function OnboardingApplications() {
         throw new Error("Session not found");
       }
 
+      // Accepting swaps the onboarding role for driver, after which the
+      // onboarding_sessions role trigger rejects any further status change.
+      if (session.status !== "submitted") {
+        throw new Error("Only submitted applications can be accepted, rejected or sent back for resubmission.");
+      }
+
       if (status === "rejected" && !rejectionReason?.trim()) {
         throw new Error("Rejection comment is required.");
+      }
+
+      if (status === "re-submit" && !rejectionReason?.trim()) {
+        throw new Error("A note telling the applicant what to fix is required.");
       }
 
       // Update session status
@@ -191,7 +202,7 @@ export function OnboardingApplications() {
           status,
           reviewed_by: (await supabase.auth.getUser()).data.user?.id,
           reviewed_at: new Date().toISOString(),
-          rejection_comment: status === "rejected" ? rejectionReason?.trim() : null,
+          rejection_comment: status === "accepted" ? null : rejectionReason?.trim(),
         })
         .eq("id", id);
 
@@ -390,9 +401,10 @@ export function OnboardingApplications() {
     }
   };
 
-  const openRejectDialog = (app: OnboardingSession) => {
+  const openReviewDialog = (app: OnboardingSession, action: "rejected" | "re-submit") => {
+    setReviewAction(action);
     setRejectingApp(app);
-    setRejectionComment(app.rejection_comment || "");
+    setRejectionComment("");
     setShowRejectDialog(true);
   };
 
@@ -401,7 +413,10 @@ export function OnboardingApplications() {
     if (!rejectionComment.trim()) {
       toast({
         title: "Comment required",
-        description: "Please add a rejection reason before rejecting this application.",
+        description:
+          reviewAction === "rejected"
+            ? "Please add a rejection reason before rejecting this application."
+            : "Please tell the applicant what needs fixing before requesting a resubmission.",
         variant: "destructive",
       });
       return;
@@ -409,7 +424,7 @@ export function OnboardingApplications() {
 
     try {
       setIsSubmittingReject(true);
-      await updateStatus(rejectingApp.id, "rejected", rejectionComment);
+      await updateStatus(rejectingApp.id, reviewAction, rejectionComment);
       setShowRejectDialog(false);
       setRejectingApp(null);
       setRejectionComment("");
@@ -550,20 +565,19 @@ export function OnboardingApplications() {
                           <Button
                             size="sm"
                             variant="destructive"
-                            onClick={() => openRejectDialog(app)}
+                            onClick={() => openReviewDialog(app, "rejected")}
                           >
                             <XCircle className="h-4 w-4" />
                           </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => openReviewDialog(app, "re-submit")}
+                            title="Request resubmit"
+                          >
+                            <RotateCcw className="h-4 w-4" />
+                          </Button>
                         </>
-                      )}
-                      {app.status === "accepted" && (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => updateStatus(app.id, "re-submit")}
-                        >
-                          Request Resubmit
-                        </Button>
                       )}
                     </div>
                   </TableCell>
@@ -646,7 +660,9 @@ export function OnboardingApplications() {
                 {getStatusBadge(selectedApp.status)}
                 {selectedApp.rejection_comment && (
                   <div className="space-y-1 rounded border bg-muted/40 p-3">
-                    <p className="text-xs text-muted-foreground">Rejection Comment</p>
+                    <p className="text-xs text-muted-foreground">
+                      {selectedApp.status === "re-submit" ? "Resubmission Note" : "Rejection Comment"}
+                    </p>
                     <p className="text-sm font-medium whitespace-pre-wrap text-foreground">
                       {selectedApp.rejection_comment}
                     </p>
@@ -664,21 +680,18 @@ export function OnboardingApplications() {
                   </Button>
                   <Button
                     variant="destructive"
-                    onClick={() => openRejectDialog(selectedApp)}
+                    onClick={() => openReviewDialog(selectedApp, "rejected")}
                     className="flex-1"
                   >
                     <XCircle className="mr-2 h-4 w-4" />
                     Reject Application
                   </Button>
-                </div>
-              )}
-              {selectedApp.status === "accepted" && (
-                <div className="pt-4">
                   <Button
                     variant="outline"
-                    onClick={() => updateStatus(selectedApp.id, "re-submit")}
-                    className="w-full"
+                    onClick={() => openReviewDialog(selectedApp, "re-submit")}
+                    className="flex-1"
                   >
+                    <RotateCcw className="mr-2 h-4 w-4" />
                     Request Resubmit
                   </Button>
                 </div>
@@ -700,9 +713,11 @@ export function OnboardingApplications() {
       >
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>Reject Application</DialogTitle>
+            <DialogTitle>{reviewAction === "rejected" ? "Reject Application" : "Request Resubmit"}</DialogTitle>
             <DialogDescription>
-              Add a comment explaining why this application is rejected. The applicant will see this and can resubmit.
+              {reviewAction === "rejected"
+                ? "Add a comment explaining why this application is rejected. The applicant will see this and can resubmit."
+                : "Tell the applicant what to fix. Their form unlocks for editing and they will see this note."}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-2">
@@ -712,7 +727,11 @@ export function OnboardingApplications() {
             <Textarea
               value={rejectionComment}
               onChange={(e) => setRejectionComment(e.target.value)}
-              placeholder="Enter rejection reason and required corrections..."
+              placeholder={
+                reviewAction === "rejected"
+                  ? "Enter rejection reason and required corrections..."
+                  : "e.g. Your driving licence has expired. Please upload a current one."
+              }
               rows={5}
             />
           </div>
@@ -729,11 +748,13 @@ export function OnboardingApplications() {
               Cancel
             </Button>
             <Button
-              variant="destructive"
+              variant={reviewAction === "rejected" ? "destructive" : "default"}
               onClick={submitRejection}
               disabled={isSubmittingReject || !rejectionComment.trim()}
             >
-              {isSubmittingReject ? "Rejecting..." : "Reject Application"}
+              {reviewAction === "rejected"
+                ? isSubmittingReject ? "Rejecting..." : "Reject Application"
+                : isSubmittingReject ? "Sending..." : "Request Resubmit"}
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -320,7 +320,7 @@ const OnboardingFormOwn = ({ existingSession }: Props) => {
             ? 'Your application was rejected. Review the admin comment below, then click Resubmit Application to unlock editing.'
             : 'Your application is read-only. You can view details and track status.'}
         </p>
-        {currentStatus === 'rejected' && existingSession?.rejection_comment && (
+        {(currentStatus === 'rejected' || currentStatus === 're-submit') && existingSession?.rejection_comment && (
           <div className="mt-3 rounded border p-3 bg-muted/40">
             <p className="text-sm font-medium mb-1">Admin Comment</p>
             <p className="text-sm text-muted-foreground whitespace-pre-wrap">{existingSession.rejection_comment}</p>
