@@ -406,11 +406,11 @@ export default function Login() {
               </div>
 
               <div className="justify-self-center w-full max-w-md">
-                <div className="group overflow-hidden rounded-2xl border-2 border-border bg-card shadow-modern-lg transition-shadow duration-300 hover:shadow-modern-lg hover:shadow-primary/20">
+                <div className="group relative z-0 overflow-hidden rounded-2xl border-2 border-border bg-card shadow-modern-lg transition-all duration-300 ease-out hover:z-10 hover:-translate-y-2 hover:scale-[1.06] hover:shadow-[0_20px_40px_-12px_rgba(0,0,0,0.55),0_0_0_1px_hsl(var(--primary)/0.25)]">
                   <img
                     src="/login-shots/profitability.png"
                     alt="Financial reports and profitability breakdown"
-                    className="block h-56 w-full object-cover object-top transition-transform duration-500 ease-out will-change-transform group-hover:scale-[1.04] md:h-64"
+                    className="block h-56 w-full object-cover object-top transition-transform duration-300 ease-out will-change-transform group-hover:scale-[1.03] md:h-64"
                   />
                 </div>
                 <p className="mt-3 text-center text-xs text-muted-foreground">
@@ -460,13 +460,13 @@ export default function Login() {
               {SHOTS.map((shot) => (
                 <figure
                   key={shot.src}
-                  className="group overflow-hidden rounded-xl border-2 border-border bg-card shadow-modern transition-all duration-300 ease-out hover:-translate-y-1 hover:shadow-modern-lg hover:shadow-primary/15"
+                  className="group relative z-0 overflow-hidden rounded-xl border-2 border-border bg-card shadow-modern transition-all duration-300 ease-out hover:z-10 hover:-translate-y-2 hover:scale-[1.07] hover:shadow-[0_18px_36px_-10px_rgba(0,0,0,0.55),0_0_0_1px_hsl(var(--primary)/0.25)]"
                 >
                   <div className="h-44 w-full overflow-hidden bg-muted/30">
                     <img
                       src={shot.src}
                       alt={shot.alt}
-                      className="block h-full w-full object-cover object-top transition-transform duration-500 ease-out will-change-transform group-hover:scale-[1.05]"
+                      className="block h-full w-full object-cover object-top transition-transform duration-300 ease-out will-change-transform group-hover:scale-[1.04]"
                     />
                   </div>
                   <figcaption className="border-t border-border px-3 py-2 text-xs text-muted-foreground">
