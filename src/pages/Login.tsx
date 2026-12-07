@@ -516,12 +516,7 @@ export default function Login() {
               </div>
 
               <div className="space-y-2">
-                <div className="flex items-center justify-between gap-3">
-                  <Label htmlFor="password" className="text-base font-semibold text-foreground">Password</Label>
-                  <Link to="/forgot-password" className="text-sm font-medium text-primary hover:underline">
-                    Forgot your password?
-                  </Link>
-                </div>
+                <Label htmlFor="password" className="text-base font-semibold text-foreground">Password</Label>
                 <Input
                   id="password"
                   type="password"
@@ -530,6 +525,12 @@ export default function Login() {
                   required
                   className="h-12 text-base font-medium bg-background border-2 border-border focus:ring-2 focus:ring-primary transition-all"
                 />
+                <Link
+                  to="/forgot-password"
+                  className="inline-block text-xs font-normal text-muted-foreground hover:text-muted-foreground/80 hover:underline"
+                >
+                  Forgot your password?
+                </Link>
               </div>
 
               <Button

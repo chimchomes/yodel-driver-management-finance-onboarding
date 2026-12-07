@@ -182,14 +182,6 @@ export default function OnboardingLogin() {
               </p>
             </div>
             
-            <div className="mb-6 p-4 bg-muted/50 rounded-xl border border-muted">
-              <p className="text-base text-muted-foreground text-center font-medium">
-                <Link to="/forgot-password?from=onboarding" className="text-primary underline font-medium">
-                  Forgot your password?
-                </Link>
-              </p>
-            </div>
-
             <form onSubmit={handleLogin} className="space-y-5 animate-slide-up">
               <div className="space-y-2">
                 <Label htmlFor="email" className="text-base font-semibold text-foreground">Email</Label>
@@ -214,6 +206,12 @@ export default function OnboardingLogin() {
                   required
                   className="h-12 text-base font-medium bg-background border-2 border-border focus:ring-2 focus:ring-primary transition-all"
                 />
+                <Link
+                  to="/forgot-password?from=onboarding"
+                  className="inline-block text-xs font-normal text-muted-foreground hover:text-muted-foreground/80 hover:underline"
+                >
+                  Forgot your password?
+                </Link>
               </div>
 
               <Button type="submit" className="w-full h-12 text-base font-bold shadow-modern hover:shadow-modern-lg transition-all duration-200 bg-primary hover:bg-primary/90" disabled={isLoading}>
