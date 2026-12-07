@@ -109,6 +109,28 @@ serve(async (req) => {
       });
     }
 
+    const actorEmail = userRes.user.email ?? null;
+    const logEvent = async (opts: {
+      event_type: string;
+      action: string;
+      from_status?: string | null;
+      to_status?: string | null;
+      detail?: Record<string, unknown>;
+    }) => {
+      const { error: logErr } = await supabase.from("gdpr_request_events").insert({
+        request_id: requestId,
+        event_type: opts.event_type,
+        action: opts.action,
+        from_status: opts.from_status ?? null,
+        to_status: opts.to_status ?? null,
+        actor_user_id: userRes.user.id,
+        actor_email: actorEmail,
+        detail: opts.detail ?? null,
+        recorded: true,
+      });
+      if (logErr) console.error("gdpr_request_events insert failed", logErr);
+    };
+
     const { data: driverProfile } = subjectUserId
       ? await supabase.from("driver_profiles").select("id").eq("user_id", subjectUserId).maybeSingle()
       : { data: null };
@@ -140,10 +162,19 @@ serve(async (req) => {
           : data;
       }
 
+      const prev = row.status as string;
       await supabase
         .from("gdpr_requests")
         .update({ status: "in_progress" })
         .eq("id", requestId);
+
+      await logEvent({
+        event_type: "export",
+        action: "export",
+        from_status: prev,
+        to_status: "in_progress",
+        detail: { exportGenerated: true },
+      });
 
       return new Response(JSON.stringify({ ok: true, export: payload }), {
         status: 200,
@@ -203,6 +234,7 @@ serve(async (req) => {
       if (authErr) report.errors.push(`auth.users: ${authErr.message}`);
       else report.deleted.push("auth.users");
 
+      const prevErase = row.status as string;
       await supabase
         .from("gdpr_requests")
         .update({
@@ -212,6 +244,14 @@ serve(async (req) => {
         })
         .eq("id", requestId);
 
+      await logEvent({
+        event_type: "erase",
+        action: "erase",
+        from_status: prevErase,
+        to_status: "fulfilled",
+        detail: { report },
+      });
+
       return new Response(JSON.stringify({ ok: true, report }), {
         status: 200,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -220,6 +260,7 @@ serve(async (req) => {
 
     if (action === "mark_fulfilled" || action === "mark_rejected") {
       const status = action === "mark_fulfilled" ? "fulfilled" : "rejected";
+      const prevClose = row.status as string;
       const { error } = await supabase
         .from("gdpr_requests")
         .update({
@@ -230,7 +271,14 @@ serve(async (req) => {
         .eq("id", requestId);
       if (error) throw error;
 
-      // Best-effort completion email
+      await logEvent({
+        event_type: "status_change",
+        action: action === "mark_fulfilled" ? "mark_fulfilled" : "mark_rejected",
+        from_status: prevClose,
+        to_status: status,
+      });
+
+      // Best-effort completion email (email function also logs email_sent)
       try {
         await fetch(`${url}/functions/v1/send-gdpr-completion-email`, {
           method: "POST",
@@ -286,7 +334,16 @@ serve(async (req) => {
       const { error } = await supabase.from("driver_profiles").update(patch).eq("user_id", subjectUserId);
       if (error) throw error;
 
+      const prevRectify = row.status as string;
       await supabase.from("gdpr_requests").update({ status: "in_progress" }).eq("id", requestId);
+
+      await logEvent({
+        event_type: "rectify",
+        action: "rectify",
+        from_status: prevRectify,
+        to_status: "in_progress",
+        detail: { patched: Object.keys(patch) },
+      });
 
       return new Response(JSON.stringify({ ok: true, patched: Object.keys(patch) }), {
         status: 200,

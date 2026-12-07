@@ -17,6 +17,11 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import {
+  downloadGdprRequestEvidencePdf,
+  type EvidenceEvent,
+  type EvidenceRequest,
+} from "@/lib/gdprRequestEvidencePdf";
 
 type GdprRequest = {
   id: string;
@@ -56,6 +61,7 @@ export default function DataRequestsAdmin() {
     address_line_1: "",
     postcode: "",
   });
+  const [events, setEvents] = useState<EvidenceEvent[]>([]);
 
   const load = useCallback(async () => {
     if (!tenant?.id) return;
@@ -84,25 +90,100 @@ export default function DataRequestsAdmin() {
   }, [load]);
 
   useEffect(() => {
-    if (!selected?.user_id || selected.request_type !== "rectification") return;
+    if (!selected) {
+      setEvents([]);
+      return;
+    }
     void (async () => {
       const { data } = await supabase
-        .from("driver_profiles")
-        .select("first_name, surname, email, contact_phone, address_line_1, postcode")
-        .eq("user_id", selected.user_id)
-        .maybeSingle();
-      if (data) {
-        setProfileEdit({
-          first_name: data.first_name || "",
-          surname: data.surname || "",
-          email: data.email || "",
-          contact_phone: data.contact_phone || "",
-          address_line_1: data.address_line_1 || "",
-          postcode: data.postcode || "",
-        });
+        .from("gdpr_request_events")
+        .select("*")
+        .eq("request_id", selected.id)
+        .order("created_at", { ascending: true });
+      setEvents((data as EvidenceEvent[]) || []);
+
+      if (selected.user_id && selected.request_type === "rectification") {
+        const { data: profile } = await supabase
+          .from("driver_profiles")
+          .select("first_name, surname, email, contact_phone, address_line_1, postcode")
+          .eq("user_id", selected.user_id)
+          .maybeSingle();
+        if (profile) {
+          setProfileEdit({
+            first_name: profile.first_name || "",
+            surname: profile.surname || "",
+            email: profile.email || "",
+            contact_phone: profile.contact_phone || "",
+            address_line_1: profile.address_line_1 || "",
+            postcode: profile.postcode || "",
+          });
+        }
       }
     })();
   }, [selected]);
+
+  const downloadEvidencePdf = async () => {
+    if (!selected || !tenant) return;
+    setLoading(true);
+    try {
+      let submitterName: string | null = null;
+      if (selected.user_id) {
+        const { data: dp } = await supabase
+          .from("driver_profiles")
+          .select("name, first_name, surname")
+          .eq("user_id", selected.user_id)
+          .maybeSingle();
+        submitterName =
+          dp?.name ||
+          [dp?.first_name, dp?.surname].filter(Boolean).join(" ") ||
+          null;
+        if (!submitterName) {
+          const { data: sp } = await supabase
+            .from("staff_profiles")
+            .select("full_name, first_name, surname")
+            .eq("user_id", selected.user_id)
+            .maybeSingle();
+          submitterName =
+            sp?.full_name ||
+            [sp?.first_name, sp?.surname].filter(Boolean).join(" ") ||
+            null;
+        }
+      }
+
+      let fulfilledByEmail: string | null = null;
+      if (selected.fulfilled_by) {
+        const { data: closer } = await supabase
+          .from("staff_profiles")
+          .select("email, full_name")
+          .eq("user_id", selected.fulfilled_by)
+          .maybeSingle();
+        fulfilledByEmail = closer?.email || closer?.full_name || null;
+      }
+
+      const { data: eventRows } = await supabase
+        .from("gdpr_request_events")
+        .select("*")
+        .eq("request_id", selected.id)
+        .order("created_at", { ascending: true });
+
+      downloadGdprRequestEvidencePdf({
+        request: selected as EvidenceRequest,
+        events: (eventRows as EvidenceEvent[]) || [],
+        companyName: tenant.company_name || tenant.id,
+        submitterName,
+        fulfilledByEmail,
+      });
+      toast({ title: "Evidence PDF downloaded" });
+    } catch (err: unknown) {
+      toast({
+        title: "PDF failed",
+        description: err instanceof Error ? err.message : "Error",
+        variant: "destructive",
+      });
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const invokeFulfill = async (action: string, extra?: Record<string, unknown>) => {
     if (!selected) return;
@@ -133,6 +214,12 @@ export default function DataRequestsAdmin() {
       await load();
       const refreshed = (await supabase.from("gdpr_requests").select("*").eq("id", selected.id).maybeSingle()).data;
       setSelected((refreshed as GdprRequest) || null);
+      const { data: eventRows } = await supabase
+        .from("gdpr_request_events")
+        .select("*")
+        .eq("request_id", selected.id)
+        .order("created_at", { ascending: true });
+      setEvents((eventRows as EvidenceEvent[]) || []);
     } catch (err: unknown) {
       toast({
         title: "Action failed",
@@ -306,6 +393,44 @@ export default function DataRequestsAdmin() {
                 <Button variant="ghost" disabled={loading} onClick={sendCompletionEmail}>
                   Resend completion email
                 </Button>
+                <Button disabled={loading} onClick={() => void downloadEvidencePdf()}>
+                  Download evidence PDF
+                </Button>
+              </div>
+
+              <div className="space-y-2">
+                <Label>Phase log</Label>
+                {events.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">
+                    No audit events yet. Apply <code>06_gdpr_request_events.sql</code> and redeploy
+                    edge functions so new actions are recorded.
+                  </p>
+                ) : (
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>When</TableHead>
+                        <TableHead>Action</TableHead>
+                        <TableHead>Phase</TableHead>
+                        <TableHead>By</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {events.map((ev) => (
+                        <TableRow key={ev.id}>
+                          <TableCell className="whitespace-nowrap text-xs">
+                            {new Date(ev.created_at).toLocaleString()}
+                          </TableCell>
+                          <TableCell className="text-xs">{ev.action || ev.event_type}</TableCell>
+                          <TableCell className="text-xs">
+                            {ev.from_status || "—"} → {ev.to_status || "—"}
+                          </TableCell>
+                          <TableCell className="text-xs">{ev.actor_email || "—"}</TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                )}
               </div>
 
               <Textarea readOnly value={JSON.stringify(selected, null, 2)} className="font-mono text-xs h-40" />

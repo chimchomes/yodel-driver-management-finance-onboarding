@@ -53,6 +53,13 @@
       "delete": false
     },
     {
+      "name": "gdpr_request_events",
+      "userIdColumn": "actor_user_id",
+      "export": true,
+      "delete": false,
+      "note": "Phase log rows; also linked via request_id to gdpr_requests"
+    },
+    {
       "name": "payslips",
       "userIdColumn": "driver_id",
       "resolveDriverIdFrom": "driver_profiles.id",

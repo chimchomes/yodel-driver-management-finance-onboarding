@@ -118,6 +118,18 @@ serve(async (req) => {
       );
     }
 
+    await supabase.from("gdpr_request_events").insert({
+      request_id: requestId,
+      event_type: "email_sent",
+      action: "completion_email",
+      from_status: row.status,
+      to_status: row.status,
+      actor_user_id: userRes.user.id,
+      actor_email: userRes.user.email ?? null,
+      detail: { resendId: resBody?.id ?? null, to: row.email, subject },
+      recorded: true,
+    });
+
     return new Response(JSON.stringify({ ok: true, id: resBody?.id ?? null }), {
       status: 200,
       headers: { ...corsHeaders, "Content-Type": "application/json" },

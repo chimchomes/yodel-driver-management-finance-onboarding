@@ -15,6 +15,7 @@ Database setup
 	2) _setup\Supabase\1 - setup\02_seed.sql
 	3) _setup\Supabase\1 - setup\03_storage.sql
 	4) _setup\Supabase\1 - setup\05_gdpr_requests.sql
+	5) _setup\Supabase\1 - setup\06_gdpr_request_events.sql
 
 3) Deploy Edge Functions in Supabase
 	1) supabase\functions\create-driver-account\index.ts
