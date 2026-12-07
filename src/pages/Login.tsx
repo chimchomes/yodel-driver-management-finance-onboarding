@@ -406,11 +406,11 @@ export default function Login() {
               </div>
 
               <div className="justify-self-center w-full max-w-md">
-                <div className="overflow-hidden rounded-2xl border-2 border-border bg-card shadow-modern-lg">
+                <div className="group overflow-hidden rounded-2xl border-2 border-border bg-card shadow-modern-lg transition-shadow duration-300 hover:shadow-modern-lg hover:shadow-primary/20">
                   <img
                     src="/login-shots/profitability.png"
                     alt="Financial reports and profitability breakdown"
-                    className="block h-auto w-full object-cover object-top"
+                    className="block h-56 w-full object-cover object-top transition-transform duration-500 ease-out will-change-transform group-hover:scale-[1.04] md:h-64"
                   />
                 </div>
                 <p className="mt-3 text-center text-xs text-muted-foreground">
@@ -460,9 +460,15 @@ export default function Login() {
               {SHOTS.map((shot) => (
                 <figure
                   key={shot.src}
-                  className="overflow-hidden rounded-xl border-2 border-border bg-card shadow-modern"
+                  className="group overflow-hidden rounded-xl border-2 border-border bg-card shadow-modern transition-all duration-300 ease-out hover:-translate-y-1 hover:shadow-modern-lg hover:shadow-primary/15"
                 >
-                  <img src={shot.src} alt={shot.alt} className="block h-44 w-full object-cover object-top" />
+                  <div className="h-44 w-full overflow-hidden bg-muted/30">
+                    <img
+                      src={shot.src}
+                      alt={shot.alt}
+                      className="block h-full w-full object-cover object-top transition-transform duration-500 ease-out will-change-transform group-hover:scale-[1.05]"
+                    />
+                  </div>
                   <figcaption className="border-t border-border px-3 py-2 text-xs text-muted-foreground">
                     {shot.alt}
                   </figcaption>
