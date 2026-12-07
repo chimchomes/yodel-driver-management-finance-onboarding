@@ -41,9 +41,9 @@ const WORKFLOW = [
 ] as const;
 
 const SHOTS = [
-  { src: "/login-shots/tour-rates.png", alt: "Tour rates management" },
-  { src: "/login-shots/upload-invoice.png", alt: "Upload invoice" },
+  { src: "/login-shots/driver-invoices.png", alt: "Driver invoices insights" },
   { src: "/login-shots/expenses.png", alt: "Internal expenses and VAT" },
+  { src: "/login-shots/supplier-payout.png", alt: "Supplier payout insight" },
 ] as const;
 
 export default function Login() {
