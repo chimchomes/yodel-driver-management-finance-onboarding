@@ -123,11 +123,18 @@ export function downloadGdprRequestEvidencePdf(opts: {
     afterMeta + 16,
   );
 
+  const actorLabel = (ev: EvidenceEvent) => {
+    if (ev.actor_email && ev.actor_user_id) return `${ev.actor_email} (${ev.actor_user_id})`;
+    if (ev.actor_email) return ev.actor_email;
+    if (ev.actor_user_id) return `user ${ev.actor_user_id}`;
+    return "—";
+  };
+
   const phaseBody = events.map((ev) => [
     fmt(ev.created_at),
     phaseLabel(ev),
     ev.action || ev.event_type,
-    ev.actor_email || ev.actor_user_id || "—",
+    actorLabel(ev),
     ev.recorded ? "yes" : "no (inferred)",
     ev.detail ? JSON.stringify(ev.detail).slice(0, 80) : "—",
   ]);
@@ -155,7 +162,7 @@ export function downloadGdprRequestEvidencePdf(opts: {
 
   autoTable(doc, {
     startY: afterMeta + 20,
-    head: [["Date/time", "Phase", "Action", "Triggered by", "Recorded?", "Detail"]],
+    head: [["Date/time", "Phase", "Action", "Who (email + user id)", "Recorded?", "Detail"]],
     body: phaseBody,
     styles: { fontSize: 8, cellPadding: 1.5 },
     headStyles: { fillColor: [40, 40, 40] },

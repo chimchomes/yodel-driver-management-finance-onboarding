@@ -412,7 +412,7 @@ export default function DataRequestsAdmin() {
                         <TableHead>When</TableHead>
                         <TableHead>Action</TableHead>
                         <TableHead>Phase</TableHead>
-                        <TableHead>By</TableHead>
+                        <TableHead>Who</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -425,7 +425,12 @@ export default function DataRequestsAdmin() {
                           <TableCell className="text-xs">
                             {ev.from_status || "—"} → {ev.to_status || "—"}
                           </TableCell>
-                          <TableCell className="text-xs">{ev.actor_email || "—"}</TableCell>
+                          <TableCell className="text-xs">
+                            {ev.actor_email || "—"}
+                            {ev.actor_user_id ? (
+                              <span className="block text-[10px] text-muted-foreground">{ev.actor_user_id}</span>
+                            ) : null}
+                          </TableCell>
                         </TableRow>
                       ))}
                     </TableBody>
