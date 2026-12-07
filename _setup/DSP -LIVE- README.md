@@ -14,6 +14,7 @@ Database setup
 	1) _setup\Supabase\1 - setup\01_schema.sql
 	2) _setup\Supabase\1 - setup\02_seed.sql
 	3) _setup\Supabase\1 - setup\03_storage.sql
+	4) _setup\Supabase\1 - setup\05_gdpr_requests.sql
 
 3) Deploy Edge Functions in Supabase
 	1) supabase\functions\create-driver-account\index.ts
@@ -25,9 +26,11 @@ Database setup
 	7) supabase\functions\upsert-onboarding-session\index.ts
 
 4) Add Supabase secrets
-	1) ANON_KEY
-	2) SERVICE_ROLE_KEY
-	3) PROJECT_URL	
+	1) SUPABASE_ANON_KEY
+	2) SUPABASE_SERVICE_ROLE_KEY
+	3) SUPABASE_URL
+	4) RESEND_API_KEY (for GDPR completion emails via send-gdpr-completion-email)
+	5) RESEND_FROM_EMAIL (optional sender address)
 	
 5) Email setup 
 	1) Free Brevo account - https://login.brevo.com/

@@ -10,7 +10,8 @@ import {
   BarChart3,
   Receipt,
   Building2,
-  LayoutDashboard
+  LayoutDashboard,
+  Scale
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useEffect, useState } from "react";
@@ -95,6 +96,12 @@ const Sidebar = ({ open, onClose }: SidebarProps) => {
       icon: Users,
       href: "/hr",
       roles: ["admin", "hr"]
+    },
+    {
+      title: "Data Requests",
+      icon: Scale,
+      href: "/data-requests",
+      roles: ["admin"]
     },
     {
       title: "Messages",

@@ -562,6 +562,12 @@ export default function Login() {
               </span>
             ))}
           </div>
+
+          <p className="mx-auto mt-4 max-w-md text-center text-xs text-muted-foreground">
+            <Link to="/data-request" className="underline hover:text-foreground">
+              Data Request
+            </Link>
+          </p>
         </aside>
       </div>
     </>

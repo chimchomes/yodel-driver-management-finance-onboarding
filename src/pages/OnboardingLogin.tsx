@@ -222,6 +222,12 @@ export default function OnboardingLogin() {
               <Button type="button" variant="outline" className="w-full h-12 text-base font-semibold border-2 hover:bg-muted/50 transition-all duration-200" onClick={() => navigate("/onboarding")}>
                 Back to Onboarding
               </Button>
+
+              <p className="pt-2 text-center text-xs text-muted-foreground">
+                <Link to="/data-request" className="underline hover:text-foreground">
+                  Data Request
+                </Link>
+              </p>
             </form>
           </div>
         </div>

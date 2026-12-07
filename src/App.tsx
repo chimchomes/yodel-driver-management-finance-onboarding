@@ -37,6 +37,8 @@ import MasterAdminDashboard from "./pages/masteradmin/MasterAdminDashboard";
 import TenantList from "./pages/masteradmin/TenantList";
 import CreateTenant from "./pages/masteradmin/CreateTenant";
 import TenantDetail from "./pages/masteradmin/TenantDetail";
+import DataRequest from "./pages/DataRequest";
+import DataRequestsAdmin from "./pages/DataRequestsAdmin";
 
 
 const queryClient = new QueryClient();
@@ -57,6 +59,8 @@ const App = () => (
             <Route path="/verify-onboarding-email" element={<VerifyOnboardingEmail />} />
             <Route path="/forgot-password" element={<ForgotPassword />} />
             <Route path="/reset-password" element={<ResetPassword />} />
+            <Route path="/data-request" element={<DataRequest />} />
+            <Route path="/data-requests" element={<DataRequestsAdmin />} />
             <Route path="/dashboard" element={<Dashboard />} />
             <Route path="/my-incidents" element={<DriverIncidents />} />
             <Route path="/payslips" element={<DriverPayslips />} />
