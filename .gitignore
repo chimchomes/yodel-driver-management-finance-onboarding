@@ -9,6 +9,9 @@ lerna-debug.log*
 
 # Local / generated (do not commit)
 node_modules
+DEV demo data
+Playwright
+mockups
 dist
 dist-ssr
 coverage

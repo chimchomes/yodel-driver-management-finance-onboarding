@@ -1,0 +1,20 @@
+
+1 - Confirm your email address
+--------------------------------
+<h2>Confirm your email address</h2>
+
+<p>Enter this code in the app to finish signing up:</p>
+<p>{{ .Token }}</p>
+--------------------------------
+
+
+2. Reset your password
+
+--------------------------------
+<h2>Reset your password</h2>
+
+<p>We received a request to reset your password. Follow the link below to choose a new one.</p>
+<p><a href="{{ .ConfirmationURL }}">Reset password</a></p>
+
+<p>If you didn't request this, you can safely ignore this email.</p>
+--------------------------------
