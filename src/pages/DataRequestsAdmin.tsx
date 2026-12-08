@@ -353,7 +353,7 @@ export default function DataRequestsAdmin() {
     } catch (err: unknown) {
       toast({
         title: "Send failed",
-        description: err instanceof Error ? err.message : "Check RESEND_API_KEY and deploy send-gdpr-lawful-basis-report",
+        description: err instanceof Error ? err.message : "Check BREVO_API_KEY and deploy send-gdpr-lawful-basis-report",
         variant: "destructive",
       });
     } finally {

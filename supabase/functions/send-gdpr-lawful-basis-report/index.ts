@@ -13,10 +13,10 @@ serve(async (req) => {
   }
 
   try {
-    const resendKey = Deno.env.get("RESEND_API_KEY");
-    if (!resendKey) {
+    const brevoKey = (Deno.env.get("BREVO_API_KEY") ?? "").trim().replace(/^["']|["']$/g, "");
+    if (!brevoKey) {
       return new Response(
-        JSON.stringify({ error: "Missing RESEND_API_KEY edge function secret" }),
+        JSON.stringify({ error: "Missing BREVO_API_KEY edge function secret" }),
         { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } },
       );
     }
@@ -108,7 +108,9 @@ serve(async (req) => {
       });
     }
 
-    const fromAddress = Deno.env.get("RESEND_FROM_EMAIL") || "onboarding@resend.dev";
+    const fromAddress =
+      (Deno.env.get("BREVO_FROM_EMAIL") ?? "").trim().replace(/^["']|["']$/g, "") ||
+      "noreply@example.com";
     const subject =
       emailSubject ||
       `Your lawful basis / transparency request (${row.id}) — fulfilled`;
@@ -123,21 +125,22 @@ serve(async (req) => {
       <p>If you did not make this request, contact your company administrator.</p>
     `;
 
-    // PDF is accepted in-memory only and forwarded to Resend — never written to Storage.
-    const res = await fetch("https://api.resend.com/emails", {
+    // PDF is accepted in-memory only and forwarded to Brevo — never written to Storage.
+    const res = await fetch("https://api.brevo.com/v3/smtp/email", {
       method: "POST",
       headers: {
-        Authorization: `Bearer ${resendKey}`,
-        "Content-Type": "application/json",
+        "api-key": brevoKey,
+        accept: "application/json",
+        "content-type": "application/json",
       },
       body: JSON.stringify({
-        from: fromAddress,
-        to: [row.email],
+        sender: { email: fromAddress },
+        to: [{ email: row.email }],
         subject,
-        html,
-        attachments: [
+        htmlContent: html,
+        attachment: [
           {
-            filename: pdfFilename,
+            name: pdfFilename,
             content: pdfBase64,
           },
         ],
@@ -146,7 +149,7 @@ serve(async (req) => {
 
     const resBody = await res.json().catch(() => ({}));
     if (!res.ok) {
-      return new Response(JSON.stringify({ error: "Resend failed", details: resBody }), {
+      return new Response(JSON.stringify({ error: "Brevo failed", details: resBody }), {
         status: 502,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
@@ -177,7 +180,7 @@ serve(async (req) => {
         actor_user_id: userRes.user.id,
         actor_email: userRes.user.email ?? null,
         detail: {
-          resendId: resBody?.id ?? null,
+          brevoMessageId: resBody?.messageId ?? null,
           to: row.email,
           subject,
           pdfFilename,
@@ -202,7 +205,7 @@ serve(async (req) => {
       JSON.stringify({
         ok: true,
         status: "fulfilled",
-        emailId: resBody?.id ?? null,
+        emailId: resBody?.messageId ?? null,
         to: row.email,
         fulfilled_at: nowIso,
         fulfilled_by: userRes.user.id,

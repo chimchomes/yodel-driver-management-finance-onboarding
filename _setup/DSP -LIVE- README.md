@@ -30,8 +30,8 @@ Database setup
 	1) SUPABASE_ANON_KEY
 	2) SUPABASE_SERVICE_ROLE_KEY
 	3) SUPABASE_URL
-	4) RESEND_API_KEY (for GDPR completion emails via send-gdpr-completion-email)
-	5) RESEND_FROM_EMAIL (optional sender address)
+	4) BREVO_API_KEY (for GDPR lawful-basis report emails via send-gdpr-lawful-basis-report)
+	5) BREVO_FROM_EMAIL (optional verified sender address; defaults to noreply@example.com)
 	
 5) Email setup 
 	1) Free Brevo account - https://login.brevo.com/
