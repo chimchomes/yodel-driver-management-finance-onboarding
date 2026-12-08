@@ -386,8 +386,8 @@ export default function Login() {
         <main className="mx-auto flex w-full min-w-0 max-w-5xl flex-col items-stretch px-4 pb-12 pt-4 sm:px-6 sm:pt-6 md:px-8 md:pt-8">
           {/* Brand + hero copy (former left-column top) */}
           <header className="mb-8 min-w-0 text-center sm:mb-10">
-            <div className="mb-5 flex min-w-0 flex-col gap-3 sm:mb-6 md:items-center">
-              <div className="flex min-w-0 items-center justify-start gap-3 text-base font-bold tracking-tight md:justify-center sm:text-lg">
+            <div className="mb-5 flex min-w-0 flex-col items-start gap-3 sm:mb-6">
+              <div className="flex min-w-0 items-center justify-start gap-3 text-left text-base font-bold tracking-tight sm:text-lg">
                 <img
                   src="/logo.png"
                   alt="DSP Onboard"
