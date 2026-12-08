@@ -367,7 +367,8 @@ export default function Login() {
     <>
       <PasswordChangePrompt open={showPasswordChange} onComplete={handlePasswordChangeComplete} />
       <div className="relative min-h-screen min-w-0 w-full max-w-[100vw] overflow-x-hidden bg-background text-foreground">
-        <div className="absolute right-4 top-4 z-20 flex flex-wrap items-center justify-end gap-2 sm:right-6 sm:top-6">
+        {/* Desktop / large: top-right CTAs (unchanged placement) */}
+        <div className="absolute right-4 top-4 z-20 hidden flex-wrap items-center justify-end gap-2 md:flex sm:right-6 sm:top-6">
           <Button
             asChild
             className="h-10 px-4 text-sm font-bold shadow-modern transition-all duration-200 bg-primary text-primary-foreground hover:bg-primary/90 hover:shadow-modern-lg"
@@ -382,19 +383,37 @@ export default function Login() {
             <Link to="/onboarding">Onboarding</Link>
           </Button>
         </div>
-        <main className="mx-auto flex w-full min-w-0 max-w-5xl flex-col items-stretch px-4 pb-12 pt-6 sm:px-6 sm:pt-8 md:px-8">
+        <main className="mx-auto flex w-full min-w-0 max-w-5xl flex-col items-stretch px-4 pb-12 pt-4 sm:px-6 sm:pt-6 md:px-8 md:pt-8">
           {/* Brand + hero copy (former left-column top) */}
           <header className="mb-8 min-w-0 text-center sm:mb-10">
-            <div className="mb-5 flex min-w-0 items-center justify-center gap-3 text-base font-bold tracking-tight sm:mb-6 sm:text-lg">
-              <img
-                src="/logo.png"
-                alt="DSP Onboard"
-                className="h-8 w-auto max-w-full shrink-0 rounded-lg sm:h-10"
-                onError={(e) => {
-                  (e.target as HTMLImageElement).style.display = "none";
-                }}
-              />
-              <span className="min-w-0 break-words">DSP Onboard</span>
+            <div className="mb-5 flex min-w-0 flex-col gap-3 sm:mb-6 md:items-center">
+              <div className="flex min-w-0 items-center justify-start gap-3 text-base font-bold tracking-tight md:justify-center sm:text-lg">
+                <img
+                  src="/logo.png"
+                  alt="DSP Onboard"
+                  className="h-8 w-auto max-w-full shrink-0 rounded-lg sm:h-10"
+                  onError={(e) => {
+                    (e.target as HTMLImageElement).style.display = "none";
+                  }}
+                />
+                <span className="min-w-0 break-words">DSP Onboard</span>
+              </div>
+              {/* Mobile: CTAs under logo so they never collide */}
+              <div className="flex w-full min-w-0 flex-wrap items-center justify-start gap-2 md:hidden">
+                <Button
+                  asChild
+                  className="h-9 shrink-0 px-3 text-sm font-bold shadow-modern transition-all duration-200 bg-primary text-primary-foreground hover:bg-primary/90 hover:shadow-modern-lg"
+                >
+                  <a href="#sign-in">Sign in</a>
+                </Button>
+                <Button
+                  asChild
+                  variant="outline"
+                  className="h-9 shrink-0 border-2 border-[hsl(142_64%_45%)] px-3 text-sm font-semibold text-foreground transition-all duration-200 hover:bg-muted/50"
+                >
+                  <Link to="/onboarding">Onboarding</Link>
+                </Button>
+              </div>
             </div>
             <h1 className="mx-auto mb-3 max-w-3xl text-balance text-3xl font-bold leading-[1.08] tracking-tight sm:text-4xl md:text-5xl">
               From first application to{" "}
