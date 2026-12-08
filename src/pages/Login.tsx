@@ -365,25 +365,25 @@ export default function Login() {
   return (
     <>
       <PasswordChangePrompt open={showPasswordChange} onComplete={handlePasswordChangeComplete} />
-      <div className="min-h-screen grid lg:grid-cols-[minmax(0,2fr)_minmax(22rem,1fr)] bg-background text-foreground">
+      <div className="grid min-h-screen min-w-0 w-full max-w-[100vw] overflow-x-hidden bg-background text-foreground lg:grid-cols-[minmax(0,2fr)_minmax(0,min(24rem,100%))]">
         {/* Marketing column — mockup C layout with OneNote copy + real screenshots */}
-        <main className="pb-12">
-          <div className="border-b border-border bg-[linear-gradient(135deg,hsl(var(--primary)/0.22),hsl(142_64%_45%/0.12)_70%,transparent),hsl(var(--sidebar-background))] px-6 py-10 md:px-14 md:py-12">
-            <div className="mb-10 flex items-center gap-3 text-lg font-bold tracking-tight">
+        <main className="min-w-0 overflow-x-hidden pb-12">
+          <div className="border-b border-border bg-[linear-gradient(135deg,hsl(var(--primary)/0.22),hsl(142_64%_45%/0.12)_70%,transparent),hsl(var(--sidebar-background))] px-4 py-8 sm:px-6 sm:py-10 md:px-14 md:py-12">
+            <div className="mb-8 flex min-w-0 items-center gap-3 text-base font-bold tracking-tight sm:mb-10 sm:text-lg">
               <img
                 src="/logo.png"
                 alt="DSP Onboard"
-                className="h-10 w-auto rounded-lg"
+                className="h-8 w-auto max-w-full shrink-0 rounded-lg sm:h-10"
                 onError={(e) => {
                   (e.target as HTMLImageElement).style.display = "none";
                 }}
               />
-              <span>DSP Onboard</span>
+              <span className="min-w-0 break-words">DSP Onboard</span>
             </div>
 
-            <div className="grid items-center gap-10 lg:grid-cols-[1.2fr_1fr]">
-              <div>
-                <h1 className="mb-4 text-4xl font-bold leading-[1.08] tracking-tight md:text-5xl">
+            <div className="grid min-w-0 items-center gap-8 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:gap-10">
+              <div className="min-w-0">
+                <h1 className="mb-4 text-3xl font-bold leading-[1.08] tracking-tight sm:text-4xl md:text-5xl">
                   From first application to{" "}
                   <span className="text-[hsl(142_64%_45%)]">payday</span>, without the paperwork.
                 </h1>
@@ -392,25 +392,25 @@ export default function Login() {
                 </p>
                 <ul className="grid gap-3">
                   {FEATURES.map((item) => (
-                    <li key={item} className="flex items-center gap-3 font-semibold">
+                    <li key={item} className="flex min-w-0 items-start gap-3 font-semibold sm:items-center">
                       <span
                         aria-hidden
                         className="grid h-6 w-6 shrink-0 place-items-center rounded-md bg-[hsl(142_64%_45%)] text-xs font-extrabold text-primary-foreground"
                       >
                         ✓
                       </span>
-                      {item}
+                      <span className="min-w-0 break-words">{item}</span>
                     </li>
                   ))}
                 </ul>
               </div>
 
-              <div className="justify-self-center w-full max-w-md">
-                <div className="group relative z-0 overflow-hidden rounded-2xl border-2 border-border bg-card shadow-modern-lg transition-all duration-300 ease-out hover:z-10 hover:-translate-y-2 hover:scale-[1.06] hover:shadow-[0_20px_40px_-12px_rgba(0,0,0,0.55),0_0_0_1px_hsl(var(--primary)/0.25)]">
+              <div className="w-full max-w-md min-w-0 justify-self-center">
+                <div className="group relative z-0 overflow-hidden rounded-2xl border-2 border-border bg-card shadow-modern-lg transition-all duration-300 ease-out hover:z-10 hover:-translate-y-1 hover:scale-[1.02] hover:shadow-[0_20px_40px_-12px_rgba(0,0,0,0.55),0_0_0_1px_hsl(var(--primary)/0.25)]">
                   <img
                     src="/login-shots/profitability.png"
                     alt="Financial reports and profitability breakdown"
-                    className="block h-56 w-full object-cover object-top transition-transform duration-300 ease-out will-change-transform group-hover:scale-[1.03] md:h-64"
+                    className="block h-44 w-full max-w-full object-cover object-top transition-transform duration-300 ease-out will-change-transform group-hover:scale-[1.02] sm:h-56 md:h-64"
                   />
                 </div>
                 <p className="mt-3 text-center text-xs text-muted-foreground">
@@ -420,12 +420,12 @@ export default function Login() {
             </div>
           </div>
 
-          <section className="px-6 pt-12 md:px-14">
-            <h2 className="mb-1 text-2xl font-bold tracking-tight">One record, from invite to payday</h2>
+          <section className="min-w-0 px-4 pt-10 sm:px-6 sm:pt-12 md:px-14">
+            <h2 className="mb-1 text-xl font-bold tracking-tight sm:text-2xl">One record, from invite to payday</h2>
             <p className="mb-8 text-muted-foreground">
               Every step updates the same driver record, so nothing gets typed twice.
             </p>
-            <div className="relative grid gap-6 md:grid-cols-5">
+            <div className="relative grid min-w-0 gap-6 md:grid-cols-5">
               <div
                 aria-hidden
                 className="pointer-events-none absolute left-[6%] right-[6%] top-[1.15rem] hidden h-0.5 bg-gradient-to-r from-primary to-[hsl(142_64%_45%)] md:block"
@@ -433,9 +433,9 @@ export default function Login() {
               {WORKFLOW.map((step, index) => {
                 const isLast = index === WORKFLOW.length - 1;
                 return (
-                  <div key={step.title} className="relative grid grid-cols-[2.3rem_1fr] gap-3 text-left md:block md:text-center">
+                  <div key={step.title} className="relative grid min-w-0 grid-cols-[2.3rem_minmax(0,1fr)] gap-3 text-left md:block md:text-center">
                     <div
-                      className={`mx-0 mb-0 grid h-9 w-9 place-items-center rounded-full border-2 bg-background text-sm font-extrabold md:mx-auto md:mb-3 ${
+                      className={`mx-0 mb-0 grid h-9 w-9 shrink-0 place-items-center rounded-full border-2 bg-background text-sm font-extrabold md:mx-auto md:mb-3 ${
                         isLast
                           ? "border-[hsl(142_64%_45%)] text-[hsl(142_64%_45%)]"
                           : "border-primary text-primary"
@@ -443,9 +443,9 @@ export default function Login() {
                     >
                       {isLast ? "£" : index + 1}
                     </div>
-                    <div>
-                      <h3 className="mb-1 text-sm font-bold md:text-[0.95rem]">{step.title}</h3>
-                      <p className="text-xs leading-snug text-muted-foreground md:text-[0.8rem]">{step.body}</p>
+                    <div className="min-w-0">
+                      <h3 className="mb-1 break-words text-sm font-bold md:text-[0.95rem]">{step.title}</h3>
+                      <p className="break-words text-xs leading-snug text-muted-foreground md:text-[0.8rem]">{step.body}</p>
                     </div>
                   </div>
                 );
@@ -453,23 +453,23 @@ export default function Login() {
             </div>
           </section>
 
-          <section className="px-6 pt-12 md:px-14">
-            <h2 className="mb-1 text-2xl font-bold tracking-tight">App insights</h2>
+          <section className="min-w-0 px-4 pt-10 sm:px-6 sm:pt-12 md:px-14">
+            <h2 className="mb-1 text-xl font-bold tracking-tight sm:text-2xl">App insights</h2>
             <p className="mb-6 text-muted-foreground">Rates, invoices and expenses — from the live product.</p>
-            <div className="grid gap-4 md:grid-cols-3">
+            <div className="grid min-w-0 gap-4 sm:grid-cols-2 md:grid-cols-3">
               {SHOTS.map((shot) => (
                 <figure
                   key={shot.src}
-                  className="group relative z-0 overflow-hidden rounded-xl border-2 border-border bg-card shadow-modern transition-all duration-300 ease-out hover:z-10 hover:-translate-y-2 hover:scale-[1.07] hover:shadow-[0_18px_36px_-10px_rgba(0,0,0,0.55),0_0_0_1px_hsl(var(--primary)/0.25)]"
+                  className="group relative z-0 min-w-0 overflow-hidden rounded-xl border-2 border-border bg-card shadow-modern transition-all duration-300 ease-out hover:z-10 hover:-translate-y-1 hover:scale-[1.02] hover:shadow-[0_18px_36px_-10px_rgba(0,0,0,0.55),0_0_0_1px_hsl(var(--primary)/0.25)]"
                 >
-                  <div className="h-44 w-full overflow-hidden bg-muted/30">
+                  <div className="h-36 w-full overflow-hidden bg-muted/30 sm:h-44">
                     <img
                       src={shot.src}
                       alt={shot.alt}
-                      className="block h-full w-full object-cover object-top transition-transform duration-300 ease-out will-change-transform group-hover:scale-[1.04]"
+                      className="block h-full w-full max-w-full object-cover object-top transition-transform duration-300 ease-out will-change-transform group-hover:scale-[1.02]"
                     />
                   </div>
-                  <figcaption className="border-t border-border px-3 py-2 text-xs text-muted-foreground">
+                  <figcaption className="break-words border-t border-border px-3 py-2 text-xs text-muted-foreground">
                     {shot.alt}
                   </figcaption>
                 </figure>
@@ -479,14 +479,14 @@ export default function Login() {
         </main>
 
         {/* Login panel — same behaviour as before, old logo kept */}
-        <aside className="flex flex-col justify-center border-t border-border bg-card p-6 lg:sticky lg:top-0 lg:h-screen lg:border-l lg:border-t-0 lg:order-none order-first">
-          <div className="mx-auto w-full max-w-md animate-fade-in rounded-2xl border-2 border-border bg-background p-8 shadow-modern-lg">
-            <div className="mb-8 flex items-center justify-center animate-slide-up">
-              <div className="rounded-2xl bg-primary/10 p-4">
+        <aside className="order-first flex min-w-0 flex-col justify-center overflow-x-hidden border-t border-border bg-card p-4 sm:p-6 lg:order-none lg:sticky lg:top-0 lg:h-auto lg:max-h-screen lg:overflow-y-auto lg:border-l lg:border-t-0">
+          <div className="mx-auto w-full max-w-md min-w-0 animate-fade-in rounded-2xl border-2 border-border bg-background p-5 shadow-modern-lg sm:p-8">
+            <div className="mb-6 flex items-center justify-center animate-slide-up sm:mb-8">
+              <div className="rounded-2xl bg-primary/10 p-3 sm:p-4">
                 <img
                   src="/logo.png"
                   alt="DSP Logo"
-                  className="h-32 w-auto"
+                  className="h-20 w-auto max-h-[20vh] max-w-full sm:h-28 md:h-32"
                   onError={(e) => {
                     (e.target as HTMLImageElement).style.display = "none";
                   }}
@@ -494,8 +494,8 @@ export default function Login() {
               </div>
             </div>
 
-            <div className="mb-8 text-center animate-slide-up">
-              <h1 className="mb-3 text-4xl font-bold text-foreground">DSP Portal</h1>
+            <div className="mb-6 text-center animate-slide-up sm:mb-8">
+              <h1 className="mb-3 text-3xl font-bold text-foreground sm:text-4xl">DSP Portal</h1>
               <p className="text-base font-medium text-muted-foreground">
                 Sign in to access your deliveries
               </p>

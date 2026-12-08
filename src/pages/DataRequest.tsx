@@ -164,19 +164,19 @@ export default function DataRequest() {
   };
 
   return (
-    <div className="min-h-screen bg-background px-4 py-10">
-      <Card className="mx-auto max-w-xl">
-        <CardHeader>
-          <CardTitle>Data request</CardTitle>
-          <CardDescription>
+    <div className="min-h-screen min-w-0 w-full max-w-[100vw] overflow-x-hidden bg-background px-4 py-8 sm:py-10">
+      <Card className="mx-auto w-full max-w-xl min-w-0">
+        <CardHeader className="space-y-1 px-4 sm:px-6">
+          <CardTitle className="break-words text-xl sm:text-2xl">Data request</CardTitle>
+          <CardDescription className="break-words">
             Exercise your GDPR rights for data held by a company on this platform. Tick every right that applies.
           </CardDescription>
         </CardHeader>
-        <CardContent className="space-y-6">
+        <CardContent className="min-w-0 space-y-6 px-4 sm:px-6">
           {submitted ? (
             <div className="space-y-4 text-sm">
               <p>Your request has been submitted to the company administrator.</p>
-              <Button asChild variant="outline">
+              <Button asChild variant="outline" className="w-full sm:w-auto">
                 <Link to="/login">Back to login</Link>
               </Button>
             </div>
@@ -185,13 +185,14 @@ export default function DataRequest() {
               <div className="space-y-3">
                 <Label>Request types</Label>
                 {REQUEST_TYPES.map((t) => (
-                  <label key={t.id} className="flex items-start gap-3 text-sm">
+                  <label key={t.id} className="flex min-w-0 items-start gap-3 text-sm">
                     <Checkbox
                       checked={!!selected[t.id]}
                       onCheckedChange={(v) => toggleType(t.id, v === true)}
                       disabled={emailVerified}
+                      className="mt-0.5 shrink-0"
                     />
-                    <span>{t.label}</span>
+                    <span className="min-w-0 break-words leading-snug">{t.label}</span>
                   </label>
                 ))}
               </div>

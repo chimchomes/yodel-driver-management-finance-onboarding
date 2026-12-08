@@ -96,24 +96,24 @@ export default function HeaderBar({ onToggleSidebar }: HeaderBarProps) {
   }, []);
 
   return (
-    <div className="w-full flex items-center justify-between px-4 md:px-6 py-3 md:py-4 border-b border-border bg-card/50 backdrop-blur-md sticky top-0 z-40 shadow-modern">
-      <div className="flex items-center gap-3 min-w-0 flex-1 pr-2">
+    <div className="sticky top-0 z-40 flex w-full min-w-0 max-w-full items-center justify-between overflow-x-hidden border-b border-border bg-card/50 px-4 py-3 shadow-modern backdrop-blur-md md:px-6 md:py-4">
+      <div className="flex min-w-0 flex-1 items-center gap-3 pr-2">
         {onToggleSidebar && (
           <Button
             variant="ghost"
             size="icon"
-            className="md:hidden h-9 w-9 shrink-0 rounded-lg"
+            className="h-9 w-9 shrink-0 rounded-lg lg:hidden"
             onClick={onToggleSidebar}
             aria-label="Toggle menu"
           >
             <Menu className="h-5 w-5" />
           </Button>
         )}
-        <h1 className="font-bold text-base sm:text-xl text-foreground leading-tight break-words min-w-0">
+        <h1 className="min-w-0 break-words text-base font-bold leading-tight text-foreground sm:text-xl">
           {headerTitle}
         </h1>
       </div>
-      <div className="flex items-center gap-2 shrink-0">
+      <div className="flex shrink-0 items-center gap-2">
         <Link to="/inbox">
         <Button variant="ghost" size="icon" className="relative h-9 w-9 rounded-lg hover:bg-muted/80 transition-all duration-200" aria-label="Inbox">
           <Mail className="h-4 w-4" />

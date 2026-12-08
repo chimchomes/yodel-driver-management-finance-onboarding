@@ -158,15 +158,15 @@ export default function OnboardingLogin() {
   return (
     <>
       <PasswordChangePrompt open={showPasswordChange} onComplete={handlePasswordChangeComplete} />
-      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-background via-muted/20 to-background p-4 relative overflow-hidden">
-        <div className="w-full max-w-md relative z-10 animate-fade-in">
-          <div className="bg-card rounded-2xl shadow-modern-lg p-8 border-2 border-border">
-            <div className="flex items-center justify-center mb-8 animate-slide-up">
-              <div className="p-4 rounded-2xl bg-primary/10">
+      <div className="relative flex min-h-screen min-w-0 w-full max-w-[100vw] items-center justify-center overflow-x-hidden bg-gradient-to-br from-background via-muted/20 to-background p-4 sm:p-6">
+        <div className="relative z-10 w-full max-w-md min-w-0 animate-fade-in">
+          <div className="rounded-2xl border-2 border-border bg-card p-5 shadow-modern-lg sm:p-8">
+            <div className="mb-6 flex items-center justify-center animate-slide-up sm:mb-8">
+              <div className="rounded-2xl bg-primary/10 p-3 sm:p-4">
                 <img 
                   src="/logo.png" 
                   alt="DSP Logo" 
-                  className="h-24 w-auto"
+                  className="h-20 w-auto max-h-[18vh] max-w-full sm:h-24"
                   onError={(e) => {
                     const target = e.target as HTMLImageElement;
                     target.style.display = 'none';
@@ -175,9 +175,9 @@ export default function OnboardingLogin() {
               </div>
             </div>
 
-            <div className="text-center mb-8 animate-slide-up">
-              <h1 className="text-4xl font-bold mb-3 text-foreground">Continue Application</h1>
-              <p className="text-muted-foreground text-base font-medium">
+            <div className="mb-6 text-center animate-slide-up sm:mb-8">
+              <h1 className="mb-3 text-3xl font-bold text-foreground sm:text-4xl">Continue Application</h1>
+              <p className="text-base font-medium text-muted-foreground">
                 Log in with your email and password to resume your onboarding.
               </p>
             </div>

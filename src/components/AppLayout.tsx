@@ -31,13 +31,18 @@ const AppLayout = ({ children }: AppLayoutProps) => {
   }
 
   return (
-    <div className={cn("flex min-h-screen bg-background", sidebarOpen && "overflow-hidden max-h-screen md:overflow-auto md:max-h-none")}>
+    <div
+      className={cn(
+        "flex min-h-screen min-w-0 w-full max-w-[100vw] overflow-x-hidden bg-background",
+        sidebarOpen && "overflow-hidden max-h-screen lg:overflow-x-hidden lg:max-h-none"
+      )}
+    >
       <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
-      <div className="flex-1 w-full md:ml-64 flex flex-col min-w-0">
+      <div className="flex min-w-0 w-full flex-1 flex-col lg:ml-[min(16rem,40vw)]">
         <HeaderBar onToggleSidebar={() => setSidebarOpen((prev) => !prev)} />
-        <main className="flex-1 relative">
-          <div className="absolute inset-0 hex-pattern pointer-events-none"></div>
-          <div className="relative z-10">
+        <main className="relative min-w-0 flex-1 overflow-x-hidden">
+          <div className="pointer-events-none absolute inset-0 hex-pattern"></div>
+          <div className="relative z-10 min-w-0 w-full max-w-full overflow-x-auto">
             {children}
           </div>
         </main>

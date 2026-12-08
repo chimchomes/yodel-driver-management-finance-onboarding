@@ -254,75 +254,82 @@ export default function DataRequestsAdmin() {
 
   return (
     <AuthGuard allowedRoles={["admin"]}>
-      <div className="p-4 md:p-6 max-w-6xl mx-auto space-y-6">
-        <div>
-          <h1 className="text-2xl md:text-3xl font-bold">Data Requests</h1>
-          <p className="text-muted-foreground">
+      <div className="mx-auto w-full max-w-6xl min-w-0 space-y-6 overflow-x-hidden p-4 md:p-6">
+        <div className="min-w-0">
+          <h1 className="break-words text-2xl font-bold md:text-3xl">Data Requests</h1>
+          <p className="break-words text-muted-foreground">
             GDPR requests for {tenant?.company_name || "your tenant"} only.
           </p>
         </div>
 
-        <Card>
+        <Card className="min-w-0 overflow-hidden">
           <CardHeader>
             <CardTitle>Inbox</CardTitle>
             <CardDescription>{loading ? "Loading…" : `${rows.length} request(s)`}</CardDescription>
           </CardHeader>
-          <CardContent>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Created</TableHead>
-                  <TableHead>Email</TableHead>
-                  <TableHead>Type</TableHead>
-                  <TableHead>Status</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {rows.map((r) => (
-                  <TableRow
-                    key={r.id}
-                    className="cursor-pointer"
-                    onClick={() => setSelected(r)}
-                    data-state={selected?.id === r.id ? "selected" : undefined}
-                  >
-                    <TableCell>{new Date(r.created_at).toLocaleString()}</TableCell>
-                    <TableCell>{r.email}</TableCell>
-                    <TableCell>{TYPE_LABELS[r.request_type] || r.request_type}</TableCell>
-                    <TableCell>
-                      <Badge variant="outline">{r.status}</Badge>
-                    </TableCell>
-                  </TableRow>
-                ))}
-                {rows.length === 0 && (
+          <CardContent className="min-w-0 px-2 sm:px-6">
+            <div className="w-full max-w-full overflow-x-auto">
+              <Table className="min-w-[36rem]">
+                <TableHeader>
                   <TableRow>
-                    <TableCell colSpan={4} className="text-muted-foreground">
-                      No requests yet.
-                    </TableCell>
+                    <TableHead>Created</TableHead>
+                    <TableHead>Email</TableHead>
+                    <TableHead>Type</TableHead>
+                    <TableHead>Status</TableHead>
                   </TableRow>
-                )}
-              </TableBody>
-            </Table>
+                </TableHeader>
+                <TableBody>
+                  {rows.map((r) => (
+                    <TableRow
+                      key={r.id}
+                      className="cursor-pointer"
+                      onClick={() => setSelected(r)}
+                      data-state={selected?.id === r.id ? "selected" : undefined}
+                    >
+                      <TableCell className="whitespace-nowrap text-sm">
+                        {new Date(r.created_at).toLocaleString()}
+                      </TableCell>
+                      <TableCell className="max-w-[12rem] break-all sm:max-w-none">{r.email}</TableCell>
+                      <TableCell className="break-words">{TYPE_LABELS[r.request_type] || r.request_type}</TableCell>
+                      <TableCell>
+                        <Badge variant="outline">{r.status}</Badge>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                  {rows.length === 0 && (
+                    <TableRow>
+                      <TableCell colSpan={4} className="text-muted-foreground">
+                        No requests yet.
+                      </TableCell>
+                    </TableRow>
+                  )}
+                </TableBody>
+              </Table>
+            </div>
           </CardContent>
         </Card>
 
         {selected && (
-          <Card>
-            <CardHeader>
-              <CardTitle>{TYPE_LABELS[selected.request_type] || selected.request_type}</CardTitle>
-              <CardDescription>
+          <Card className="min-w-0 overflow-hidden">
+            <CardHeader className="min-w-0">
+              <CardTitle className="break-words">
+                {TYPE_LABELS[selected.request_type] || selected.request_type}
+              </CardTitle>
+              <CardDescription className="break-words">
                 {selected.email} · {selected.status}
                 {selected.additional_text ? ` · Note: ${selected.additional_text}` : ""}
               </CardDescription>
             </CardHeader>
-            <CardContent className="space-y-4">
+            <CardContent className="min-w-0 space-y-4">
               {(selected.request_type === "access" || selected.request_type === "portability") && (
-                <Button disabled={loading} onClick={() => invokeFulfill("export")}>
+                <Button className="w-full sm:w-auto" disabled={loading} onClick={() => invokeFulfill("export")}>
                   Download export file
                 </Button>
               )}
 
               {selected.request_type === "erasure" && (
                 <Button
+                  className="w-full sm:w-auto"
                   variant="destructive"
                   disabled={loading || selected.status === "fulfilled"}
                   onClick={() => {
@@ -336,7 +343,7 @@ export default function DataRequestsAdmin() {
               )}
 
               {selected.request_type === "rectification" && (
-                <div className="space-y-3 max-w-md">
+                <div className="w-full max-w-md min-w-0 space-y-3">
                   <p className="text-sm text-muted-foreground">Edit the linked driver profile, then save.</p>
                   {(
                     [
@@ -348,16 +355,18 @@ export default function DataRequestsAdmin() {
                       ["postcode", "Postcode"],
                     ] as const
                   ).map(([key, label]) => (
-                    <div key={key} className="space-y-1">
+                    <div key={key} className="min-w-0 space-y-1">
                       <Label htmlFor={key}>{label}</Label>
                       <Input
                         id={key}
+                        className="w-full min-w-0"
                         value={profileEdit[key]}
                         onChange={(e) => setProfileEdit((p) => ({ ...p, [key]: e.target.value }))}
                       />
                     </div>
                   ))}
                   <Button
+                    className="w-full sm:w-auto"
                     disabled={loading}
                     onClick={() => invokeFulfill("rectify", { profilePatch: profileEdit })}
                   >
@@ -370,13 +379,14 @@ export default function DataRequestsAdmin() {
                 selected.request_type === "restriction" ||
                 selected.request_type === "objection" ||
                 selected.request_type === "breach_notification") && (
-                <p className="text-sm text-muted-foreground">
+                <p className="break-words text-sm text-muted-foreground">
                   Handle this request operationally, then mark fulfilled or rejected and notify the requester.
                 </p>
               )}
 
               <div className="flex flex-wrap gap-2 pt-2">
                 <Button
+                  className="w-full sm:w-auto"
                   variant="secondary"
                   disabled={loading || selected.status === "fulfilled"}
                   onClick={() => invokeFulfill("mark_fulfilled")}
@@ -384,61 +394,68 @@ export default function DataRequestsAdmin() {
                   Mark fulfilled + email
                 </Button>
                 <Button
+                  className="w-full sm:w-auto"
                   variant="outline"
                   disabled={loading || selected.status === "rejected"}
                   onClick={() => invokeFulfill("mark_rejected")}
                 >
                   Mark rejected + email
                 </Button>
-                <Button variant="ghost" disabled={loading} onClick={sendCompletionEmail}>
+                <Button className="w-full sm:w-auto" variant="ghost" disabled={loading} onClick={sendCompletionEmail}>
                   Resend completion email
                 </Button>
-                <Button disabled={loading} onClick={() => void downloadEvidencePdf()}>
+                <Button className="w-full sm:w-auto" disabled={loading} onClick={() => void downloadEvidencePdf()}>
                   Download evidence PDF
                 </Button>
               </div>
 
-              <div className="space-y-2">
+              <div className="min-w-0 space-y-2">
                 <Label>Phase log</Label>
                 {events.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">
-                    No audit events yet. Apply <code>06_gdpr_request_events.sql</code> and redeploy
+                  <p className="break-words text-sm text-muted-foreground">
+                    No audit events yet. Apply <code className="break-all">06_gdpr_request_events.sql</code> and redeploy
                     edge functions so new actions are recorded.
                   </p>
                 ) : (
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>When</TableHead>
-                        <TableHead>Action</TableHead>
-                        <TableHead>Phase</TableHead>
-                        <TableHead>Who</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {events.map((ev) => (
-                        <TableRow key={ev.id}>
-                          <TableCell className="whitespace-nowrap text-xs">
-                            {new Date(ev.created_at).toLocaleString()}
-                          </TableCell>
-                          <TableCell className="text-xs">{ev.action || ev.event_type}</TableCell>
-                          <TableCell className="text-xs">
-                            {ev.from_status || "—"} → {ev.to_status || "—"}
-                          </TableCell>
-                          <TableCell className="text-xs">
-                            {ev.actor_email || "—"}
-                            {ev.actor_user_id ? (
-                              <span className="block text-[10px] text-muted-foreground">{ev.actor_user_id}</span>
-                            ) : null}
-                          </TableCell>
+                  <div className="w-full max-w-full overflow-x-auto">
+                    <Table className="min-w-[32rem]">
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>When</TableHead>
+                          <TableHead>Action</TableHead>
+                          <TableHead>Phase</TableHead>
+                          <TableHead>Who</TableHead>
                         </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
+                      </TableHeader>
+                      <TableBody>
+                        {events.map((ev) => (
+                          <TableRow key={ev.id}>
+                            <TableCell className="whitespace-nowrap text-xs">
+                              {new Date(ev.created_at).toLocaleString()}
+                            </TableCell>
+                            <TableCell className="break-words text-xs">{ev.action || ev.event_type}</TableCell>
+                            <TableCell className="break-words text-xs">
+                              {ev.from_status || "—"} → {ev.to_status || "—"}
+                            </TableCell>
+                            <TableCell className="min-w-0 text-xs">
+                              <span className="break-all">{ev.actor_email || "—"}</span>
+                              {ev.actor_user_id ? (
+                                <span className="block break-all text-[10px] text-muted-foreground">{ev.actor_user_id}</span>
+                              ) : null}
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </div>
                 )}
               </div>
 
-              <Textarea readOnly value={JSON.stringify(selected, null, 2)} className="font-mono text-xs h-40" />
+              <Textarea
+                readOnly
+                value={JSON.stringify(selected, null, 2)}
+                className="h-40 w-full min-w-0 max-w-full overflow-x-auto font-mono text-xs"
+              />
             </CardContent>
           </Card>
         )}

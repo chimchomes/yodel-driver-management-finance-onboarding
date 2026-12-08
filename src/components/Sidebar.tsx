@@ -151,10 +151,10 @@ const Sidebar = ({ open, onClose }: SidebarProps) => {
 
   return (
     <>
-      {/* Backdrop for mobile - fully covers everything */}
+      {/* Backdrop below lg — drawer mode also covers zoomed “tablet” CSS widths */}
       {open && (
         <div
-          className="fixed inset-0 bg-black z-[60] md:hidden"
+          className="fixed inset-0 bg-black z-[60] lg:hidden"
           onClick={onClose}
           aria-hidden="true"
         />
@@ -162,24 +162,24 @@ const Sidebar = ({ open, onClose }: SidebarProps) => {
 
       <aside
         className={cn(
-          "fixed left-0 top-0 h-screen w-64 border-r border-sidebar-border flex flex-col transition-transform duration-300 ease-in-out",
-          "md:translate-x-0 md:z-30",
+          "fixed left-0 top-0 flex h-[100dvh] max-h-screen w-[min(16rem,85vw)] max-w-full flex-col border-r border-sidebar-border transition-transform duration-300 ease-in-out",
+          "lg:translate-x-0 lg:z-30 lg:w-[min(16rem,40vw)]",
           open
             ? "translate-x-0 z-[70] shadow-[4px_0_24px_rgba(0,0,0,0.7)]"
-            : "-translate-x-full pointer-events-none md:pointer-events-auto md:translate-x-0"
+            : "-translate-x-full pointer-events-none lg:pointer-events-auto lg:translate-x-0"
         )}
         style={{ backgroundColor: 'hsl(222, 47%, 5%)' }}
       >
-        <div className="p-4 border-b border-sidebar-border">
+        <div className="min-w-0 border-b border-sidebar-border p-4">
           <Link
             to={isMasterAdmin && isMasterAdminRoute ? "/masteradmin" : "/"}
-            className="block font-bold text-lg text-sidebar-foreground leading-snug break-words"
+            className="block break-words text-lg font-bold leading-snug text-sidebar-foreground"
           >
             {portalName}
           </Link>
         </div>
         
-        <nav className="flex-1 p-4 space-y-1 overflow-y-auto">
+        <nav className="min-h-0 flex-1 space-y-1 overflow-x-hidden overflow-y-auto p-4">
           {items.map((item) => {
             const Icon = item.icon;
             const isActive = location.pathname === item.href || 
@@ -191,14 +191,14 @@ const Sidebar = ({ open, onClose }: SidebarProps) => {
                 to={item.href}
                 onClick={onClose}
                 className={cn(
-                  "flex items-center gap-3 px-3 py-2.5 rounded-lg text-base font-semibold transition-all duration-200",
+                  "flex min-w-0 items-center gap-3 rounded-lg px-3 py-2.5 text-base font-semibold transition-all duration-200",
                   isActive
                     ? "bg-sidebar-accent text-sidebar-accent-foreground shadow-modern"
                     : "text-sidebar-foreground hover:bg-sidebar-accent/50 hover:text-sidebar-foreground"
                 )}
               >
-                <Icon className="h-5 w-5" />
-                <span>{item.title}</span>
+                <Icon className="h-5 w-5 shrink-0" />
+                <span className="min-w-0 break-words leading-snug">{item.title}</span>
               </Link>
             );
           })}
