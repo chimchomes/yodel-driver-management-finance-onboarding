@@ -10,6 +10,14 @@ import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
   Table,
   TableBody,
   TableCell,
@@ -22,6 +30,11 @@ import {
   type EvidenceEvent,
   type EvidenceRequest,
 } from "@/lib/gdprRequestEvidencePdf";
+import {
+  buildLawfulBasisReport,
+  buildLawfulBasisReportPdfBase64,
+  type LawfulBasisReport,
+} from "@/lib/gdprLawfulBasisReport";
 
 type GdprRequest = {
   id: string;
@@ -62,6 +75,11 @@ export default function DataRequestsAdmin() {
     postcode: "",
   });
   const [events, setEvents] = useState<EvidenceEvent[]>([]);
+  const [lawfulDialogOpen, setLawfulDialogOpen] = useState(false);
+  const [lawfulReport, setLawfulReport] = useState<LawfulBasisReport | null>(null);
+  const [lawfulSubject, setLawfulSubject] = useState("");
+  const [lawfulBody, setLawfulBody] = useState("");
+  const [lawfulSending, setLawfulSending] = useState(false);
 
   const load = useCallback(async () => {
     if (!tenant?.id) return;
@@ -252,6 +270,97 @@ export default function DataRequestsAdmin() {
     }
   };
 
+  const openLawfulBasisReport = async () => {
+    if (!selected || !tenant || selected.request_type !== "lawful_basis") return;
+    setLoading(true);
+    try {
+      const report = await buildLawfulBasisReport(supabase, {
+        requestId: selected.id,
+        requestType: selected.request_type,
+        requesterEmail: selected.email,
+        additionalText: selected.additional_text,
+        subjectUserId: selected.user_id,
+        companyName: tenant.company_name || tenant.id,
+      });
+      setLawfulReport(report);
+      setLawfulSubject(
+        `Your lawful basis / transparency request (${selected.id}) — fulfilled`,
+      );
+      setLawfulBody(
+        [
+          "Hello,",
+          "",
+          "Your lawful basis / transparency data request has been fulfilled.",
+          "",
+          `Request number: ${selected.id}`,
+          `Request type: Lawful basis / transparency`,
+          `Request details: ${selected.additional_text || "None provided"}`,
+          "",
+          'The attached PDF is marked "REQUEST FULFILLED" and explains the categories of personal data held, the lawful basis for each, where it came from, who it is shared with, and retention periods.',
+          "",
+          "If you did not make this request, contact your company administrator.",
+        ].join("\n"),
+      );
+      setLawfulDialogOpen(true);
+    } catch (err: unknown) {
+      toast({
+        title: "Report failed",
+        description: err instanceof Error ? err.message : "Could not build report",
+        variant: "destructive",
+      });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const sendLawfulBasisReport = async () => {
+    if (!selected || !lawfulReport) return;
+    setLawfulSending(true);
+    try {
+      // PDF generated in memory at send time only — never uploaded to storage.
+      const pdfBase64 = buildLawfulBasisReportPdfBase64(lawfulReport);
+      const html = lawfulBody
+        .split("\n")
+        .map((line) => (line.trim() ? `<p>${line.replace(/</g, "&lt;")}</p>` : "<br/>"))
+        .join("");
+
+      const { data, error } = await supabase.functions.invoke("send-gdpr-lawful-basis-report", {
+        body: {
+          requestId: selected.id,
+          pdfBase64,
+          pdfFilename: `lawful-basis-report-${selected.id.slice(0, 8)}.pdf`,
+          emailSubject: lawfulSubject,
+          emailHtml: html,
+        },
+      });
+      if (error) throw error;
+      if (data?.error) throw new Error(data.error);
+
+      toast({ title: "Report emailed", description: `Sent to ${selected.email} and marked fulfilled.` });
+      setLawfulDialogOpen(false);
+      setLawfulReport(null);
+      await load();
+      const refreshed = (
+        await supabase.from("gdpr_requests").select("*").eq("id", selected.id).maybeSingle()
+      ).data;
+      setSelected((refreshed as GdprRequest) || null);
+      const { data: eventRows } = await supabase
+        .from("gdpr_request_events")
+        .select("*")
+        .eq("request_id", selected.id)
+        .order("created_at", { ascending: true });
+      setEvents((eventRows as EvidenceEvent[]) || []);
+    } catch (err: unknown) {
+      toast({
+        title: "Send failed",
+        description: err instanceof Error ? err.message : "Check RESEND_API_KEY and deploy send-gdpr-lawful-basis-report",
+        variant: "destructive",
+      });
+    } finally {
+      setLawfulSending(false);
+    }
+  };
+
   return (
     <AuthGuard allowedRoles={["admin"]}>
       <div className="mx-auto w-full max-w-6xl min-w-0 space-y-6 overflow-x-hidden p-4 md:p-6">
@@ -375,8 +484,23 @@ export default function DataRequestsAdmin() {
                 </div>
               )}
 
-              {(selected.request_type === "lawful_basis" ||
-                selected.request_type === "restriction" ||
+              {selected.request_type === "lawful_basis" && (
+                <div className="space-y-2">
+                  <p className="break-words text-sm text-muted-foreground">
+                    Run the transparency report for this person, preview the reply (email is taken from the
+                    request), then send. The PDF is built at send time only and is not stored.
+                  </p>
+                  <Button
+                    className="w-full sm:w-auto"
+                    disabled={loading || selected.status === "fulfilled"}
+                    onClick={() => void openLawfulBasisReport()}
+                  >
+                    Run report
+                  </Button>
+                </div>
+              )}
+
+              {(selected.request_type === "restriction" ||
                 selected.request_type === "objection" ||
                 selected.request_type === "breach_notification") && (
                 <p className="break-words text-sm text-muted-foreground">
@@ -459,6 +583,79 @@ export default function DataRequestsAdmin() {
             </CardContent>
           </Card>
         )}
+
+        <Dialog open={lawfulDialogOpen} onOpenChange={setLawfulDialogOpen}>
+          <DialogContent className="max-h-[90vh] w-[min(100vw-1.5rem,42rem)] max-w-2xl overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle>Lawful basis / transparency report</DialogTitle>
+              <DialogDescription>
+                Review the categories held, then send the fulfilled PDF to the requester. Nothing is stored.
+              </DialogDescription>
+            </DialogHeader>
+
+            {lawfulReport && (
+              <div className="space-y-4">
+                <div className="w-full max-w-full overflow-x-auto rounded-md border">
+                  <Table className="min-w-[28rem]">
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Category</TableHead>
+                        <TableHead>Held?</TableHead>
+                        <TableHead>Lawful basis</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {lawfulReport.categories.map((c) => (
+                        <TableRow key={c.category}>
+                          <TableCell className="text-xs font-medium">{c.category}</TableCell>
+                          <TableCell className="text-xs">
+                            <Badge variant={c.held ? "default" : "outline"}>{c.held ? "Yes" : "No"}</Badge>
+                          </TableCell>
+                          <TableCell className="text-xs text-muted-foreground">{c.lawfulBasis}</TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+
+                <div className="space-y-1">
+                  <Label htmlFor="lawful-to">To (from request)</Label>
+                  <Input id="lawful-to" readOnly value={selected?.email || ""} />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="lawful-subject">Subject</Label>
+                  <Input
+                    id="lawful-subject"
+                    value={lawfulSubject}
+                    onChange={(e) => setLawfulSubject(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="lawful-body">Email body (includes request number and details)</Label>
+                  <Textarea
+                    id="lawful-body"
+                    className="min-h-[10rem]"
+                    value={lawfulBody}
+                    onChange={(e) => setLawfulBody(e.target.value)}
+                  />
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  On send: PDF is generated in memory (marked REQUEST FULFILLED), attached to this email,
+                  request status becomes <code>fulfilled</code>, and the phase log records who sent it and when.
+                </p>
+              </div>
+            )}
+
+            <DialogFooter className="gap-2 sm:gap-0">
+              <Button variant="outline" disabled={lawfulSending} onClick={() => setLawfulDialogOpen(false)}>
+                Cancel
+              </Button>
+              <Button disabled={lawfulSending || !lawfulReport} onClick={() => void sendLawfulBasisReport()}>
+                {lawfulSending ? "Sending…" : "Send report & mark fulfilled"}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       </div>
     </AuthGuard>
   );
