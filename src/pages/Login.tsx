@@ -40,45 +40,12 @@ const WORKFLOW = [
   },
 ] as const;
 
-const TOP_SHOTS = [
+const SHOTS = [
   { src: "/login-shots/driver-invoices.png", alt: "Driver invoices insights" },
   { src: "/login-shots/expenses.png", alt: "Internal expenses and VAT" },
+  { src: "/login-shots/profitability.png", alt: "Company metrics & insights" },
   { src: "/login-shots/supplier-payout.png", alt: "Supplier payout insight" },
 ] as const;
-
-const EXPENSES_SHOT = TOP_SHOTS[1];
-const UNDER_EXPENSES_SHOT = {
-  src: "/login-shots/profitability.png",
-  alt: "Company metrics & insights",
-} as const;
-
-const shotFigureClass =
-  "group relative z-0 flex min-w-0 flex-col overflow-hidden rounded-xl border-2 border-border bg-card shadow-modern transition-all duration-300 ease-out hover:z-10 hover:-translate-y-1 hover:scale-[1.02] hover:shadow-[0_18px_36px_-10px_rgba(0,0,0,0.55),0_0_0_1px_hsl(var(--primary)/0.25)]";
-
-function ShotFigure({
-  src,
-  alt,
-}: {
-  src: string;
-  alt: string;
-}) {
-  return (
-    <figure className={shotFigureClass}>
-      <div className="relative aspect-[16/10] w-full min-h-[11rem] max-w-full overflow-hidden bg-[hsl(222_47%_8%)]">
-        <img
-          src={src}
-          alt={alt}
-          loading="lazy"
-          decoding="async"
-          className="absolute inset-0 m-auto box-border h-full w-full max-h-full max-w-full object-contain object-center p-1.5 transition-transform duration-300 ease-out will-change-transform group-hover:scale-[1.02]"
-        />
-      </div>
-      <figcaption className="break-words border-t border-border px-3 py-2 text-xs text-muted-foreground">
-        {alt}
-      </figcaption>
-    </figure>
-  );
-}
 
 export default function Login() {
   const navigate = useNavigate();
@@ -573,19 +540,32 @@ export default function Login() {
             </div>
           </section>
 
-          {/* Product shots — financial reports stacked under internal expenses */}
+          {/* Product shots — 2x2 at typical 100% zoom; four-across from xl (~90% / wide viewports) */}
           <section className="min-w-0 pt-10">
             <h2 className="mb-1 text-center text-xl font-bold tracking-tight sm:text-2xl">App insights</h2>
             <p className="mb-6 text-center text-muted-foreground">
               Rates, invoices and expenses — from the live product.
             </p>
-            <div className="grid min-w-0 gap-4 md:grid-cols-3">
-              <ShotFigure src={TOP_SHOTS[0].src} alt={TOP_SHOTS[0].alt} />
-              <div className="flex min-w-0 flex-col gap-4">
-                <ShotFigure src={EXPENSES_SHOT.src} alt={EXPENSES_SHOT.alt} />
-                <ShotFigure src={UNDER_EXPENSES_SHOT.src} alt={UNDER_EXPENSES_SHOT.alt} />
-              </div>
-              <ShotFigure src={TOP_SHOTS[2].src} alt={TOP_SHOTS[2].alt} />
+            <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+              {SHOTS.map((shot) => (
+                <figure
+                  key={shot.src}
+                  className="group relative z-0 flex min-w-0 flex-col overflow-hidden rounded-xl border-2 border-border bg-card shadow-modern transition-all duration-300 ease-out hover:z-10 hover:-translate-y-1 hover:scale-[1.02] hover:shadow-[0_18px_36px_-10px_rgba(0,0,0,0.55),0_0_0_1px_hsl(var(--primary)/0.25)]"
+                >
+                  <div className="relative aspect-[16/10] w-full min-h-[11rem] max-w-full overflow-hidden bg-[hsl(222_47%_8%)]">
+                    <img
+                      src={shot.src}
+                      alt={shot.alt}
+                      loading="lazy"
+                      decoding="async"
+                      className="absolute inset-0 m-auto box-border h-full w-full max-h-full max-w-full object-contain object-center p-1.5 transition-transform duration-300 ease-out will-change-transform group-hover:scale-[1.02]"
+                    />
+                  </div>
+                  <figcaption className="break-words border-t border-border px-3 py-2 text-xs text-muted-foreground">
+                    {shot.alt}
+                  </figcaption>
+                </figure>
+              ))}
             </div>
           </section>
         </main>
