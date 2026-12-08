@@ -29,6 +29,11 @@ const REQUEST_TYPES = [
 
 type RequestTypeId = (typeof REQUEST_TYPES)[number]["id"];
 
+// TEMPORARY GDPR TESTING BYPASS:
+// Keep the OTP flow in this file, but skip requiring it while GDPR request testing is in progress.
+// Turn this back off when the email verification flow is fixed for real requesters.
+const TEMP_GDPR_EMAIL_VERIFICATION_BYPASS = true;
+
 interface TenantOption {
   id: string;
   company_name: string;
@@ -128,13 +133,43 @@ export default function DataRequest() {
   };
 
   const submitRequests = async () => {
-    if (!emailVerified) {
+    if (!TEMP_GDPR_EMAIL_VERIFICATION_BYPASS && !emailVerified) {
       toast({ title: "Verify your email first", variant: "destructive" });
+      return;
+    }
+    if (!tenantId || !email.trim() || selectedTypes.length === 0) {
+      toast({
+        title: "Missing details",
+        description: "Select at least one request type, a company, and your email.",
+        variant: "destructive",
+      });
       return;
     }
     setIsLoading(true);
     try {
-      const { data: { user } } = await supabase.auth.getUser();
+      if (TEMP_GDPR_EMAIL_VERIFICATION_BYPASS) {
+        const { data, error } = await supabase.functions.invoke("submit-gdpr-request", {
+          body: {
+            tenantId,
+            email: email.trim().toLowerCase(),
+            notes: notes.trim() || null,
+            requestTypes: selectedTypes,
+          },
+        });
+        if (error) throw error;
+        if (data?.error) throw new Error(data.error);
+
+        setSubmitted(true);
+        toast({
+          title: "Request submitted",
+          description: `${selectedTypes.length} request(s) recorded with the temporary GDPR testing bypass.`,
+        });
+        return;
+      }
+
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
       if (!user) throw new Error("Not signed in after verification");
 
       const rows = selectedTypes.map((request_type) => ({
@@ -231,17 +266,23 @@ export default function DataRequest() {
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  disabled={emailVerified}
+                  disabled={emailVerified && !TEMP_GDPR_EMAIL_VERIFICATION_BYPASS}
                 />
               </div>
 
-              {!emailVerified && !otpSent && (
+              {TEMP_GDPR_EMAIL_VERIFICATION_BYPASS && (
+                <p className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                  Temporary GDPR testing bypass is active. Email verification is being skipped for this form only.
+                </p>
+              )}
+
+              {!TEMP_GDPR_EMAIL_VERIFICATION_BYPASS && !emailVerified && !otpSent && (
                 <Button type="button" className="w-full" disabled={isLoading} onClick={sendOtp}>
                   {isLoading ? "Sending…" : "Send verification code"}
                 </Button>
               )}
 
-              {!emailVerified && otpSent && (
+              {!TEMP_GDPR_EMAIL_VERIFICATION_BYPASS && !emailVerified && otpSent && (
                 <div className="space-y-3">
                   <Label htmlFor="otp">Eight-digit code</Label>
                   <Input
@@ -258,7 +299,7 @@ export default function DataRequest() {
                 </div>
               )}
 
-              {emailVerified && (
+              {(emailVerified || TEMP_GDPR_EMAIL_VERIFICATION_BYPASS) && (
                 <Button type="button" className="w-full" disabled={isLoading} onClick={submitRequests}>
                   {isLoading ? "Submitting…" : "Submit data request"}
                 </Button>
