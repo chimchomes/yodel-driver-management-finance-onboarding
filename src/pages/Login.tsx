@@ -546,12 +546,12 @@ export default function Login() {
               Rates, invoices and expenses — from the live product.
             </p>
             <div className="grid min-w-0 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              <figure className="group relative z-0 min-w-0 overflow-hidden rounded-xl border-2 border-border bg-card shadow-modern transition-all duration-300 ease-out hover:z-10 hover:-translate-y-1 hover:scale-[1.02] hover:shadow-[0_18px_36px_-10px_rgba(0,0,0,0.55),0_0_0_1px_hsl(var(--primary)/0.25)] sm:col-span-2 lg:col-span-1">
-                <div className="h-36 w-full overflow-hidden bg-muted/30 sm:h-40">
+              <figure className="group relative z-0 flex min-w-0 flex-col overflow-hidden rounded-xl border-2 border-border bg-card shadow-modern transition-all duration-300 ease-out hover:z-10 hover:-translate-y-1 hover:scale-[1.02] hover:shadow-[0_18px_36px_-10px_rgba(0,0,0,0.55),0_0_0_1px_hsl(var(--primary)/0.25)] sm:col-span-2 lg:col-span-1">
+                <div className="flex h-44 w-full max-w-full items-center justify-center overflow-hidden bg-muted/30 p-2 sm:h-48">
                   <img
                     src="/login-shots/profitability.png"
                     alt="Financial reports and profitability breakdown"
-                    className="block h-full w-full max-w-full object-cover object-top transition-transform duration-300 ease-out will-change-transform group-hover:scale-[1.02]"
+                    className="block h-full w-full max-h-full max-w-full object-contain object-center transition-transform duration-300 ease-out will-change-transform group-hover:scale-[1.02]"
                   />
                 </div>
                 <figcaption className="break-words border-t border-border px-3 py-2 text-xs text-muted-foreground">
@@ -561,13 +561,13 @@ export default function Login() {
               {SHOTS.map((shot) => (
                 <figure
                   key={shot.src}
-                  className="group relative z-0 min-w-0 overflow-hidden rounded-xl border-2 border-border bg-card shadow-modern transition-all duration-300 ease-out hover:z-10 hover:-translate-y-1 hover:scale-[1.02] hover:shadow-[0_18px_36px_-10px_rgba(0,0,0,0.55),0_0_0_1px_hsl(var(--primary)/0.25)]"
+                  className="group relative z-0 flex min-w-0 flex-col overflow-hidden rounded-xl border-2 border-border bg-card shadow-modern transition-all duration-300 ease-out hover:z-10 hover:-translate-y-1 hover:scale-[1.02] hover:shadow-[0_18px_36px_-10px_rgba(0,0,0,0.55),0_0_0_1px_hsl(var(--primary)/0.25)]"
                 >
-                  <div className="h-36 w-full overflow-hidden bg-muted/30 sm:h-40">
+                  <div className="flex h-44 w-full max-w-full items-center justify-center overflow-hidden bg-muted/30 p-2 sm:h-48">
                     <img
                       src={shot.src}
                       alt={shot.alt}
-                      className="block h-full w-full max-w-full object-cover object-top transition-transform duration-300 ease-out will-change-transform group-hover:scale-[1.02]"
+                      className="block h-full w-full max-h-full max-w-full object-contain object-center transition-transform duration-300 ease-out will-change-transform group-hover:scale-[1.02]"
                     />
                   </div>
                   <figcaption className="break-words border-t border-border px-3 py-2 text-xs text-muted-foreground">
