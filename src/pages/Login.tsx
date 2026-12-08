@@ -366,7 +366,23 @@ export default function Login() {
   return (
     <>
       <PasswordChangePrompt open={showPasswordChange} onComplete={handlePasswordChangeComplete} />
-      <div className="min-h-screen min-w-0 w-full max-w-[100vw] overflow-x-hidden bg-background text-foreground">
+      <div className="relative min-h-screen min-w-0 w-full max-w-[100vw] overflow-x-hidden bg-background text-foreground">
+        <div className="absolute right-4 top-4 z-20 flex flex-wrap items-center justify-end gap-2 sm:right-6 sm:top-6">
+          <Button
+            asChild
+            variant="outline"
+            className="h-10 border-2 border-border px-4 text-sm font-semibold text-foreground hover:bg-muted/50"
+          >
+            <a href="#sign-in">Login</a>
+          </Button>
+          <Button
+            asChild
+            variant="outline"
+            className="h-10 border-2 border-[hsl(142_64%_45%)] px-4 text-sm font-semibold text-foreground hover:bg-muted/50"
+          >
+            <Link to="/onboarding">Application</Link>
+          </Button>
+        </div>
         <main className="mx-auto flex w-full min-w-0 max-w-5xl flex-col items-stretch px-4 pb-12 pt-6 sm:px-6 sm:pt-8 md:px-8">
           {/* Brand + hero copy (former left-column top) */}
           <header className="mb-8 min-w-0 text-center sm:mb-10">
@@ -405,8 +421,9 @@ export default function Login() {
 
           {/* Centered login — focal point */}
           <section
+            id="sign-in"
             aria-label="Sign in"
-            className="relative mx-auto mb-10 w-full max-w-md min-w-0 sm:mb-12"
+            className="relative mx-auto mb-10 w-full max-w-md min-w-0 scroll-mt-24 sm:mb-12"
           >
             <div className="pointer-events-none absolute -inset-4 -z-10 rounded-[2rem] bg-[linear-gradient(135deg,hsl(var(--primary)/0.18),hsl(142_64%_45%/0.10)_55%,transparent)] blur-sm sm:-inset-6" />
             <div className="w-full min-w-0 animate-fade-in rounded-2xl border-2 border-border bg-card p-5 shadow-modern-lg sm:p-8">
