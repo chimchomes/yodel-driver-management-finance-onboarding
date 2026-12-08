@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useLocation } from "react-router-dom";
 import Sidebar from "./Sidebar";
 import HeaderBar from "./HeaderBar";
+import LegalFooter from "./LegalFooter";
 import { cn } from "@/lib/utils";
 
 interface AppLayoutProps {
@@ -21,13 +22,21 @@ const AppLayout = ({ children }: AppLayoutProps) => {
     "/verify-onboarding-email",
     "/forgot-password",
     "/reset-password",
-    "/data-request"
+    "/data-request",
+    "/privacy-policy",
+    "/terms-of-service",
+    "/cookie-policy",
   ];
   
   const shouldShowLayout = !noLayoutPages.includes(location.pathname);
 
   if (!shouldShowLayout) {
-    return <>{children}</>;
+    return (
+      <div className="flex min-h-screen min-w-0 w-full flex-col">
+        <div className="min-w-0 flex-1">{children}</div>
+        <LegalFooter />
+      </div>
+    );
   }
 
   return (
@@ -46,6 +55,7 @@ const AppLayout = ({ children }: AppLayoutProps) => {
             {children}
           </div>
         </main>
+        <LegalFooter />
       </div>
     </div>
   );

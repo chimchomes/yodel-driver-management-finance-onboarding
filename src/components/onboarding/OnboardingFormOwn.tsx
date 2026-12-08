@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
@@ -8,6 +8,7 @@ import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -148,6 +149,7 @@ const OnboardingFormOwn = ({ existingSession }: Props) => {
   const savedEmail = nonEmptyString(existingSession?.email);
   const [currentStep, setCurrentStep] = useState(existingSession?.current_step || 1);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [privacyConsent, setPrivacyConsent] = useState(false);
   const [sessionId, setSessionId] = useState(existingSession?.id);
   const [showExitDialog, setShowExitDialog] = useState(false);
   const [showPasswordChange, setShowPasswordChange] = useState(false);
@@ -573,6 +575,15 @@ const OnboardingFormOwn = ({ existingSession }: Props) => {
           setCurrentStep(currentStep + 1);
         }
       } else if (currentStep === totalSteps) {
+        if (!privacyConsent) {
+          toast({
+            title: "Consent required",
+            description: "Please confirm you have read the notices and consent to data processing before submitting.",
+            variant: "destructive",
+          });
+          setIsSubmitting(false);
+          return;
+        }
         const success = await saveProgress(values, false, true);
         if (success) {
           const { error: statusError } = await supabase
@@ -921,6 +932,29 @@ const OnboardingFormOwn = ({ existingSession }: Props) => {
               </Card>
             )}
 
+            {canEdit && currentStep === totalSteps && (
+              <div className="rounded-lg border border-border bg-muted/30 p-4">
+                <label className="flex min-w-0 items-start gap-3 text-sm leading-snug">
+                  <Checkbox
+                    checked={privacyConsent}
+                    onCheckedChange={(v) => setPrivacyConsent(v === true)}
+                    className="mt-0.5 shrink-0"
+                    aria-required
+                  />
+                  <span className="min-w-0 break-words text-muted-foreground">
+                    By filling in this form I confirm I have read the notices and consent to my data
+                    being held by a third party (Supabase) for the purpose of providing the DSP driver
+                    app service, on the lawful basis of <strong className="text-foreground">contract</strong>.
+                    See the{" "}
+                    <Link to="/privacy-policy" className="underline hover:text-foreground" target="_blank" rel="noopener noreferrer">
+                      Privacy Policy
+                    </Link>
+                    .
+                  </span>
+                </label>
+              </div>
+            )}
+
             <div className="flex flex-wrap gap-3">
               {currentStep > 1 && (
               <Button type="button" variant="outline" onClick={() => setCurrentStep(currentStep - 1)} disabled={isSubmitting || isReadOnly || isRejectedReadOnly}>
@@ -935,7 +969,12 @@ const OnboardingFormOwn = ({ existingSession }: Props) => {
                 </Button>
               )}
               {canEdit && (
-                <Button type="button" onClick={handleNext} disabled={isSubmitting} className="sm:ml-auto">
+                <Button
+                  type="button"
+                  onClick={handleNext}
+                  disabled={isSubmitting || (currentStep === totalSteps && !privacyConsent)}
+                  className="sm:ml-auto"
+                >
                   {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                   {currentStep === totalSteps ? (currentStatus === 're-submit' ? "Resubmit" : "Complete") : "Next"}
                 </Button>

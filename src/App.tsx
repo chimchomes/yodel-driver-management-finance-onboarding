@@ -39,6 +39,9 @@ import CreateTenant from "./pages/masteradmin/CreateTenant";
 import TenantDetail from "./pages/masteradmin/TenantDetail";
 import DataRequest from "./pages/DataRequest";
 import DataRequestsAdmin from "./pages/DataRequestsAdmin";
+import PrivacyPolicy from "./pages/PrivacyPolicy";
+import TermsOfService from "./pages/TermsOfService";
+import CookiePolicy from "./pages/CookiePolicy";
 
 
 const queryClient = new QueryClient();
@@ -59,6 +62,9 @@ const App = () => (
             <Route path="/verify-onboarding-email" element={<VerifyOnboardingEmail />} />
             <Route path="/forgot-password" element={<ForgotPassword />} />
             <Route path="/reset-password" element={<ResetPassword />} />
+            <Route path="/privacy-policy" element={<PrivacyPolicy />} />
+            <Route path="/terms-of-service" element={<TermsOfService />} />
+            <Route path="/cookie-policy" element={<CookiePolicy />} />
             <Route path="/data-request" element={<DataRequest />} />
             <Route path="/data-requests" element={<DataRequestsAdmin />} />
             <Route path="/dashboard" element={<Dashboard />} />
