@@ -365,11 +365,11 @@ export default function Login() {
   return (
     <>
       <PasswordChangePrompt open={showPasswordChange} onComplete={handlePasswordChangeComplete} />
-      <div className="grid min-h-screen min-w-0 w-full max-w-[100vw] overflow-x-hidden bg-background text-foreground lg:grid-cols-[minmax(0,2fr)_minmax(0,min(24rem,100%))]">
-        {/* Marketing column — mockup C layout with OneNote copy + real screenshots */}
-        <main className="min-w-0 overflow-x-hidden pb-12">
-          <div className="border-b border-border bg-[linear-gradient(135deg,hsl(var(--primary)/0.22),hsl(142_64%_45%/0.12)_70%,transparent),hsl(var(--sidebar-background))] px-4 py-8 sm:px-6 sm:py-10 md:px-14 md:py-12">
-            <div className="mb-8 flex min-w-0 items-center gap-3 text-base font-bold tracking-tight sm:mb-10 sm:text-lg">
+      <div className="min-h-screen min-w-0 w-full max-w-[100vw] overflow-x-hidden bg-background text-foreground">
+        <main className="mx-auto flex w-full min-w-0 max-w-5xl flex-col items-stretch px-4 pb-12 pt-6 sm:px-6 sm:pt-8 md:px-8">
+          {/* Brand + hero copy (former left-column top) */}
+          <header className="mb-8 min-w-0 text-center sm:mb-10">
+            <div className="mb-5 flex min-w-0 items-center justify-center gap-3 text-base font-bold tracking-tight sm:mb-6 sm:text-lg">
               <img
                 src="/logo.png"
                 alt="DSP Onboard"
@@ -380,49 +380,130 @@ export default function Login() {
               />
               <span className="min-w-0 break-words">DSP Onboard</span>
             </div>
+            <h1 className="mx-auto mb-3 max-w-3xl text-balance text-3xl font-bold leading-[1.08] tracking-tight sm:text-4xl md:text-5xl">
+              From first application to{" "}
+              <span className="text-[hsl(142_64%_45%)]">payday</span>, without the paperwork.
+            </h1>
+            <p className="mx-auto mb-6 max-w-2xl text-base leading-relaxed text-muted-foreground md:text-lg">
+              Drivers apply from their phone. Your office reviews, approves and pays them from one system built for delivery service partners.
+            </p>
+            <ul className="mx-auto grid max-w-2xl gap-2 text-left sm:grid-cols-2 sm:gap-3">
+              {FEATURES.map((item) => (
+                <li key={item} className="flex min-w-0 items-start gap-3 font-semibold">
+                  <span
+                    aria-hidden
+                    className="mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-md bg-[hsl(142_64%_45%)] text-xs font-extrabold text-primary-foreground"
+                  >
+                    ✓
+                  </span>
+                  <span className="min-w-0 break-words text-sm sm:text-base">{item}</span>
+                </li>
+              ))}
+            </ul>
+          </header>
 
-            <div className="grid min-w-0 items-center gap-8 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:gap-10">
-              <div className="min-w-0">
-                <h1 className="mb-4 text-3xl font-bold leading-[1.08] tracking-tight sm:text-4xl md:text-5xl">
-                  From first application to{" "}
-                  <span className="text-[hsl(142_64%_45%)]">payday</span>, without the paperwork.
-                </h1>
-                <p className="mb-6 text-base leading-relaxed text-muted-foreground md:text-lg">
-                  Drivers apply from their phone. Your office reviews, approves and pays them from one system built for delivery service partners.
-                </p>
-                <ul className="grid gap-3">
-                  {FEATURES.map((item) => (
-                    <li key={item} className="flex min-w-0 items-start gap-3 font-semibold sm:items-center">
-                      <span
-                        aria-hidden
-                        className="grid h-6 w-6 shrink-0 place-items-center rounded-md bg-[hsl(142_64%_45%)] text-xs font-extrabold text-primary-foreground"
-                      >
-                        ✓
-                      </span>
-                      <span className="min-w-0 break-words">{item}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-
-              <div className="w-full max-w-md min-w-0 justify-self-center">
-                <div className="group relative z-0 overflow-hidden rounded-2xl border-2 border-border bg-card shadow-modern-lg transition-all duration-300 ease-out hover:z-10 hover:-translate-y-1 hover:scale-[1.02] hover:shadow-[0_20px_40px_-12px_rgba(0,0,0,0.55),0_0_0_1px_hsl(var(--primary)/0.25)]">
+          {/* Centered login — focal point */}
+          <section
+            aria-label="Sign in"
+            className="relative mx-auto mb-10 w-full max-w-md min-w-0 sm:mb-12"
+          >
+            <div className="pointer-events-none absolute -inset-4 -z-10 rounded-[2rem] bg-[linear-gradient(135deg,hsl(var(--primary)/0.18),hsl(142_64%_45%/0.10)_55%,transparent)] blur-sm sm:-inset-6" />
+            <div className="w-full min-w-0 animate-fade-in rounded-2xl border-2 border-border bg-card p-5 shadow-modern-lg sm:p-8">
+              <div className="mb-5 flex items-center justify-center animate-slide-up sm:mb-6">
+                <div className="rounded-2xl bg-primary/10 p-3 sm:p-4">
                   <img
-                    src="/login-shots/profitability.png"
-                    alt="Financial reports and profitability breakdown"
-                    className="block h-44 w-full max-w-full object-cover object-top transition-transform duration-300 ease-out will-change-transform group-hover:scale-[1.02] sm:h-56 md:h-64"
+                    src="/logo.png"
+                    alt="DSP Logo"
+                    className="h-16 w-auto max-h-[16vh] max-w-full sm:h-20"
+                    onError={(e) => {
+                      (e.target as HTMLImageElement).style.display = "none";
+                    }}
                   />
                 </div>
-                <p className="mt-3 text-center text-xs text-muted-foreground">
-                  Company metrics &amp; insights
+              </div>
+
+              <div className="mb-5 text-center animate-slide-up sm:mb-6">
+                <h2 className="mb-2 text-2xl font-bold text-foreground sm:text-3xl">DSP Portal</h2>
+                <p className="text-sm font-medium text-muted-foreground sm:text-base">
+                  Sign in to access your deliveries
                 </p>
               </div>
-            </div>
-          </div>
 
-          <section className="min-w-0 px-4 pt-10 sm:px-6 sm:pt-12 md:px-14">
-            <h2 className="mb-1 text-xl font-bold tracking-tight sm:text-2xl">One record, from invite to payday</h2>
-            <p className="mb-8 text-muted-foreground">
+              <form onSubmit={handleLogin} className="space-y-5 animate-slide-up">
+                <div className="space-y-2">
+                  <Label htmlFor="email" className="text-base font-semibold text-foreground">Email</Label>
+                  <Input
+                    id="email"
+                    type="email"
+                    placeholder="driver@example.com"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    required
+                    className="h-12 w-full min-w-0 text-base font-medium bg-background border-2 border-border focus:ring-2 focus:ring-primary transition-all"
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="password" className="text-base font-semibold text-foreground">Password</Label>
+                  <Input
+                    id="password"
+                    type="password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    required
+                    className="h-12 w-full min-w-0 text-base font-medium bg-background border-2 border-border focus:ring-2 focus:ring-primary transition-all"
+                  />
+                  <Link
+                    to="/forgot-password"
+                    className="inline-block text-xs font-normal text-muted-foreground hover:text-muted-foreground/80 hover:underline"
+                  >
+                    Forgot your password?
+                  </Link>
+                </div>
+
+                <Button
+                  type="submit"
+                  className="w-full h-12 text-base font-bold shadow-modern hover:shadow-modern-lg transition-all duration-200 bg-primary hover:bg-primary/90"
+                  disabled={isLoading}
+                >
+                  {isLoading ? "Signing in..." : "Sign In"}
+                </Button>
+
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="w-full h-12 text-base font-semibold border-2 border-[hsl(142_64%_45%)] text-foreground hover:bg-muted/50 transition-all duration-200"
+                  onClick={() => navigate("/onboarding")}
+                >
+                  Onboarding
+                </Button>
+              </form>
+
+              <div className="mt-5 flex flex-wrap justify-center gap-2">
+                {["Drivers", "HR", "Finance", "Admins"].map((role) => (
+                  <span
+                    key={role}
+                    className="rounded-full border border-border px-2.5 py-1 text-xs text-muted-foreground"
+                  >
+                    {role}
+                  </span>
+                ))}
+              </div>
+
+              <p className="mt-4 text-center text-xs text-muted-foreground">
+                <Link to="/data-request" className="underline hover:text-foreground">
+                  Data Request
+                </Link>
+              </p>
+            </div>
+          </section>
+
+          {/* One record / invoice-to-payday route — below login */}
+          <section className="min-w-0 border-t border-border pt-10">
+            <h2 className="mb-1 text-center text-xl font-bold tracking-tight sm:text-2xl">
+              One record, from invite to payday
+            </h2>
+            <p className="mx-auto mb-8 max-w-2xl text-center text-muted-foreground">
               Every step updates the same driver record, so nothing gets typed twice.
             </p>
             <div className="relative grid min-w-0 gap-6 md:grid-cols-5">
@@ -433,7 +514,10 @@ export default function Login() {
               {WORKFLOW.map((step, index) => {
                 const isLast = index === WORKFLOW.length - 1;
                 return (
-                  <div key={step.title} className="relative grid min-w-0 grid-cols-[2.3rem_minmax(0,1fr)] gap-3 text-left md:block md:text-center">
+                  <div
+                    key={step.title}
+                    className="relative grid min-w-0 grid-cols-[2.3rem_minmax(0,1fr)] gap-3 text-left md:block md:text-center"
+                  >
                     <div
                       className={`mx-0 mb-0 grid h-9 w-9 shrink-0 place-items-center rounded-full border-2 bg-background text-sm font-extrabold md:mx-auto md:mb-3 ${
                         isLast
@@ -445,7 +529,9 @@ export default function Login() {
                     </div>
                     <div className="min-w-0">
                       <h3 className="mb-1 break-words text-sm font-bold md:text-[0.95rem]">{step.title}</h3>
-                      <p className="break-words text-xs leading-snug text-muted-foreground md:text-[0.8rem]">{step.body}</p>
+                      <p className="break-words text-xs leading-snug text-muted-foreground md:text-[0.8rem]">
+                        {step.body}
+                      </p>
                     </div>
                   </div>
                 );
@@ -453,16 +539,31 @@ export default function Login() {
             </div>
           </section>
 
-          <section className="min-w-0 px-4 pt-10 sm:px-6 sm:pt-12 md:px-14">
-            <h2 className="mb-1 text-xl font-bold tracking-tight sm:text-2xl">App insights</h2>
-            <p className="mb-6 text-muted-foreground">Rates, invoices and expenses — from the live product.</p>
-            <div className="grid min-w-0 gap-4 sm:grid-cols-2 md:grid-cols-3">
+          {/* Product shots — supporting strip under the route */}
+          <section className="min-w-0 pt-10">
+            <h2 className="mb-1 text-center text-xl font-bold tracking-tight sm:text-2xl">App insights</h2>
+            <p className="mb-6 text-center text-muted-foreground">
+              Rates, invoices and expenses — from the live product.
+            </p>
+            <div className="grid min-w-0 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <figure className="group relative z-0 min-w-0 overflow-hidden rounded-xl border-2 border-border bg-card shadow-modern transition-all duration-300 ease-out hover:z-10 hover:-translate-y-1 hover:scale-[1.02] hover:shadow-[0_18px_36px_-10px_rgba(0,0,0,0.55),0_0_0_1px_hsl(var(--primary)/0.25)] sm:col-span-2 lg:col-span-1">
+                <div className="h-36 w-full overflow-hidden bg-muted/30 sm:h-40">
+                  <img
+                    src="/login-shots/profitability.png"
+                    alt="Financial reports and profitability breakdown"
+                    className="block h-full w-full max-w-full object-cover object-top transition-transform duration-300 ease-out will-change-transform group-hover:scale-[1.02]"
+                  />
+                </div>
+                <figcaption className="break-words border-t border-border px-3 py-2 text-xs text-muted-foreground">
+                  Company metrics &amp; insights
+                </figcaption>
+              </figure>
               {SHOTS.map((shot) => (
                 <figure
                   key={shot.src}
                   className="group relative z-0 min-w-0 overflow-hidden rounded-xl border-2 border-border bg-card shadow-modern transition-all duration-300 ease-out hover:z-10 hover:-translate-y-1 hover:scale-[1.02] hover:shadow-[0_18px_36px_-10px_rgba(0,0,0,0.55),0_0_0_1px_hsl(var(--primary)/0.25)]"
                 >
-                  <div className="h-36 w-full overflow-hidden bg-muted/30 sm:h-44">
+                  <div className="h-36 w-full overflow-hidden bg-muted/30 sm:h-40">
                     <img
                       src={shot.src}
                       alt={shot.alt}
@@ -477,98 +578,6 @@ export default function Login() {
             </div>
           </section>
         </main>
-
-        {/* Login panel — same behaviour as before, old logo kept */}
-        <aside className="order-first flex min-w-0 flex-col justify-center overflow-x-hidden border-t border-border bg-card p-4 sm:p-6 lg:order-none lg:sticky lg:top-0 lg:h-auto lg:max-h-screen lg:overflow-y-auto lg:border-l lg:border-t-0">
-          <div className="mx-auto w-full max-w-md min-w-0 animate-fade-in rounded-2xl border-2 border-border bg-background p-5 shadow-modern-lg sm:p-8">
-            <div className="mb-6 flex items-center justify-center animate-slide-up sm:mb-8">
-              <div className="rounded-2xl bg-primary/10 p-3 sm:p-4">
-                <img
-                  src="/logo.png"
-                  alt="DSP Logo"
-                  className="h-20 w-auto max-h-[20vh] max-w-full sm:h-28 md:h-32"
-                  onError={(e) => {
-                    (e.target as HTMLImageElement).style.display = "none";
-                  }}
-                />
-              </div>
-            </div>
-
-            <div className="mb-6 text-center animate-slide-up sm:mb-8">
-              <h1 className="mb-3 text-3xl font-bold text-foreground sm:text-4xl">DSP Portal</h1>
-              <p className="text-base font-medium text-muted-foreground">
-                Sign in to access your deliveries
-              </p>
-            </div>
-
-            <form onSubmit={handleLogin} className="space-y-5 animate-slide-up">
-              <div className="space-y-2">
-                <Label htmlFor="email" className="text-base font-semibold text-foreground">Email</Label>
-                <Input
-                  id="email"
-                  type="email"
-                  placeholder="driver@example.com"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  required
-                  className="h-12 text-base font-medium bg-background border-2 border-border focus:ring-2 focus:ring-primary transition-all"
-                />
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="password" className="text-base font-semibold text-foreground">Password</Label>
-                <Input
-                  id="password"
-                  type="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  required
-                  className="h-12 text-base font-medium bg-background border-2 border-border focus:ring-2 focus:ring-primary transition-all"
-                />
-                <Link
-                  to="/forgot-password"
-                  className="inline-block text-xs font-normal text-muted-foreground hover:text-muted-foreground/80 hover:underline"
-                >
-                  Forgot your password?
-                </Link>
-              </div>
-
-              <Button
-                type="submit"
-                className="w-full h-12 text-base font-bold shadow-modern hover:shadow-modern-lg transition-all duration-200 bg-primary hover:bg-primary/90"
-                disabled={isLoading}
-              >
-                {isLoading ? "Signing in..." : "Sign In"}
-              </Button>
-
-              <Button
-                type="button"
-                variant="outline"
-                className="w-full h-12 text-base font-semibold border-2 border-[hsl(142_64%_45%)] text-foreground hover:bg-muted/50 transition-all duration-200"
-                onClick={() => navigate("/onboarding")}
-              >
-                Onboarding
-              </Button>
-            </form>
-          </div>
-
-          <div className="mx-auto mt-5 flex max-w-md flex-wrap justify-center gap-2">
-            {["Drivers", "HR", "Finance", "Admins"].map((role) => (
-              <span
-                key={role}
-                className="rounded-full border border-border px-2.5 py-1 text-xs text-muted-foreground"
-              >
-                {role}
-              </span>
-            ))}
-          </div>
-
-          <p className="mx-auto mt-4 max-w-md text-center text-xs text-muted-foreground">
-            <Link to="/data-request" className="underline hover:text-foreground">
-              Data Request
-            </Link>
-          </p>
-        </aside>
       </div>
     </>
   );
