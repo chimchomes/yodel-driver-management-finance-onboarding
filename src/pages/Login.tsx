@@ -370,17 +370,16 @@ export default function Login() {
         <div className="absolute right-4 top-4 z-20 flex flex-wrap items-center justify-end gap-2 sm:right-6 sm:top-6">
           <Button
             asChild
-            variant="outline"
-            className="h-10 border-2 border-border px-4 text-sm font-semibold text-foreground hover:bg-muted/50"
+            className="h-10 px-4 text-sm font-bold shadow-modern transition-all duration-200 bg-primary text-primary-foreground hover:bg-primary/90 hover:shadow-modern-lg"
           >
-            <a href="#sign-in">Login</a>
+            <a href="#sign-in">Sign in</a>
           </Button>
           <Button
             asChild
             variant="outline"
-            className="h-10 border-2 border-[hsl(142_64%_45%)] px-4 text-sm font-semibold text-foreground hover:bg-muted/50"
+            className="h-10 border-2 border-[hsl(142_64%_45%)] px-4 text-sm font-semibold text-foreground transition-all duration-200 hover:bg-muted/50"
           >
-            <Link to="/onboarding">Application</Link>
+            <Link to="/onboarding">Onboarding</Link>
           </Button>
         </div>
         <main className="mx-auto flex w-full min-w-0 max-w-5xl flex-col items-stretch px-4 pb-12 pt-6 sm:px-6 sm:pt-8 md:px-8">
