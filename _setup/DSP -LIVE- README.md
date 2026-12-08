@@ -8,7 +8,7 @@ Database setup
 	3) VITE_SUPABASE_PUBLISHABLE_KEY:
 	4) SUPABASE_SERVICE_ROLE_KEY:
 	5) SUPABASE_ACCESS_TOKEN
-	6) SUPABASE_PROJECT_REF
+	6) PROJECT_REF (GitHub Actions secret or variable — do not use a name starting with SUPABASE_)
 
 2) Run Setup scripts in Supabase
 	1) _setup\Supabase\1 - setup\01_schema.sql

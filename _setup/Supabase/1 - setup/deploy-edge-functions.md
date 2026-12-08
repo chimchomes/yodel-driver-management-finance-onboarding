@@ -68,8 +68,8 @@ jobs:
       - name: Deploy Edge Functions
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
-        run: supabase functions deploy --project-ref "$SUPABASE_PROJECT_REF"
+          PROJECT_REF: ${{ secrets.PROJECT_REF }}
+        run: supabase functions deploy --project-ref "$PROJECT_REF"
 ```
 
 `supabase functions deploy` with no function name deploys every function under `supabase/functions`. `_shared` is not deployed as a function. This workflow does not build anything else and does not deploy the database schema.
@@ -96,7 +96,9 @@ Create these two secrets.
 
 This is your Supabase account access token. It is not the anon key and not the service role key.
 
-### `SUPABASE_PROJECT_REF`
+### `PROJECT_REF`
+
+Do not name this secret (or variable) with a `SUPABASE_` prefix.
 
 The CLI flag `--project-ref` needs the project reference id, not the full `https://` URL.
 
@@ -108,7 +110,7 @@ The project ref is the part before `.supabase.co` (in that example, `abcdefghijk
 
 You can copy the same id from the Supabase dashboard: open the project, then **Project Settings**, then **General**, and copy the **Reference ID**. The dashboard project URL `https://supabase.com/dashboard/project/<ref>` uses that same `<ref>`.
 
-In GitHub, set the secret name to `SUPABASE_PROJECT_REF` and paste only the reference id.
+In GitHub, set the secret name to `PROJECT_REF` (or a repository variable with the same name) and paste only the reference id. If you previously used `SUPABASE_PROJECT_REF`, create `PROJECT_REF` with the same value and remove the old secret.
 
 ## 5. What the workflow does
 
@@ -118,7 +120,7 @@ On each run, in this order:
 2. GitHub provides a fresh Ubuntu runner.
 3. The runner checks out the commit from this repository, including `supabase/functions/`.
 4. The runner installs the Supabase CLI with the official `supabase/setup-cli` action.
-5. The CLI uses `SUPABASE_ACCESS_TOKEN` and deploys every function in `supabase/functions` to the project identified by `SUPABASE_PROJECT_REF`.
+5. The CLI uses `SUPABASE_ACCESS_TOKEN` and deploys every function in `supabase/functions` to the project identified by `PROJECT_REF`.
 
 ## 6. Run it the first time
 
@@ -138,8 +140,8 @@ The functions must be on `main`. A manual run uses the code already on the branc
 
 Common causes:
 
-- `SUPABASE_ACCESS_TOKEN` or `SUPABASE_PROJECT_REF` is missing, mistyped, or the token was revoked.
-- `SUPABASE_PROJECT_REF` was set to the full `https://....supabase.co` URL instead of the reference id.
+- `SUPABASE_ACCESS_TOKEN` or `PROJECT_REF` is missing, mistyped, or the token was revoked.
+- `PROJECT_REF` was set to the full `https://....supabase.co` URL instead of the reference id.
 - The function directories are not on the branch that ran.
 
 Fix the secret or the function code, then use **Re-run jobs** on that workflow run, or push again to `main`.
