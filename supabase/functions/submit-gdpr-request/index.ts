@@ -84,8 +84,7 @@ serve(async (req) => {
       );
     }
 
-    // Temporary GDPR-only bypass: keep the OTP machinery in the app, but allow test requests
-    // to be recorded without email verification while that flow is being debugged.
+    // GDPR data-request form submits without email OTP. Link a known profile when possible.
     let resolvedUserId: string | null = null;
 
     const { data: driverProfile } = await supabaseAdmin
@@ -125,7 +124,6 @@ serve(async (req) => {
         count: rows.length,
         email_verified: false,
         user_id: resolvedUserId,
-        bypassed_verification: true,
       }),
       { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } },
     );
