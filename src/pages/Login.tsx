@@ -41,6 +41,7 @@ const WORKFLOW = [
 ] as const;
 
 const SHOTS = [
+  { src: "/login-shots/profitability.png", alt: "Company metrics & insights" },
   { src: "/login-shots/driver-invoices.png", alt: "Driver invoices insights" },
   { src: "/login-shots/expenses.png", alt: "Internal expenses and VAT" },
   { src: "/login-shots/supplier-payout.png", alt: "Supplier payout insight" },
@@ -546,28 +547,18 @@ export default function Login() {
               Rates, invoices and expenses — from the live product.
             </p>
             <div className="grid min-w-0 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              <figure className="group relative z-0 flex min-w-0 flex-col overflow-hidden rounded-xl border-2 border-border bg-card shadow-modern transition-all duration-300 ease-out hover:z-10 hover:-translate-y-1 hover:scale-[1.02] hover:shadow-[0_18px_36px_-10px_rgba(0,0,0,0.55),0_0_0_1px_hsl(var(--primary)/0.25)] sm:col-span-2 lg:col-span-1">
-                <div className="flex h-44 w-full max-w-full items-center justify-center overflow-hidden bg-muted/30 p-2 sm:h-48">
-                  <img
-                    src="/login-shots/profitability.png"
-                    alt="Financial reports and profitability breakdown"
-                    className="block h-full w-full max-h-full max-w-full object-contain object-center transition-transform duration-300 ease-out will-change-transform group-hover:scale-[1.02]"
-                  />
-                </div>
-                <figcaption className="break-words border-t border-border px-3 py-2 text-xs text-muted-foreground">
-                  Company metrics &amp; insights
-                </figcaption>
-              </figure>
               {SHOTS.map((shot) => (
                 <figure
                   key={shot.src}
                   className="group relative z-0 flex min-w-0 flex-col overflow-hidden rounded-xl border-2 border-border bg-card shadow-modern transition-all duration-300 ease-out hover:z-10 hover:-translate-y-1 hover:scale-[1.02] hover:shadow-[0_18px_36px_-10px_rgba(0,0,0,0.55),0_0_0_1px_hsl(var(--primary)/0.25)]"
                 >
-                  <div className="flex h-44 w-full max-w-full items-center justify-center overflow-hidden bg-muted/30 p-2 sm:h-48">
+                  <div className="relative aspect-[16/10] w-full min-h-[11rem] max-w-full overflow-hidden bg-[hsl(222_47%_8%)]">
                     <img
                       src={shot.src}
                       alt={shot.alt}
-                      className="block h-full w-full max-h-full max-w-full object-contain object-center transition-transform duration-300 ease-out will-change-transform group-hover:scale-[1.02]"
+                      loading="lazy"
+                      decoding="async"
+                      className="absolute inset-0 m-auto box-border h-full w-full max-h-full max-w-full object-contain object-center p-1.5 transition-transform duration-300 ease-out will-change-transform group-hover:scale-[1.02]"
                     />
                   </div>
                   <figcaption className="break-words border-t border-border px-3 py-2 text-xs text-muted-foreground">
