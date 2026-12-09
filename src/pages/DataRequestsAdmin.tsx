@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { AuthGuard } from "@/components/AuthGuard";
 import { useTenant } from "@/contexts/TenantContext";
 import { supabase } from "@/integrations/supabase/client";
@@ -72,6 +73,8 @@ const TYPE_LABELS: Record<string, string> = {
 export default function DataRequestsAdmin() {
   const { tenant } = useTenant();
   const { toast } = useToast();
+  const [searchParams] = useSearchParams();
+  const initialRequestId = searchParams.get("requestId");
   const [rows, setRows] = useState<GdprRequest[]>([]);
   const [selected, setSelected] = useState<GdprRequest | null>(null);
   const [loading, setLoading] = useState(false);
@@ -125,6 +128,12 @@ export default function DataRequestsAdmin() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    if (!initialRequestId || rows.length === 0 || selected) return;
+    const match = rows.find((r) => r.id === initialRequestId);
+    if (match) setSelected(match);
+  }, [initialRequestId, rows, selected]);
 
   useEffect(() => {
     if (!selected) {
@@ -519,6 +528,7 @@ export default function DataRequestsAdmin() {
         companyName: erasurePreflight.companyName,
         track: erasurePreflight.track,
         operatorId: erasurePreflight.operatorId,
+        anonymizedEmail: erasurePreflight.anonymizedEmail ?? null,
         additionalText: selected.additional_text,
         generatedAt: new Date().toISOString(),
         anonymized: erasurePreflight.willAnonymize,
@@ -983,8 +993,10 @@ export default function DataRequestsAdmin() {
               <div className="space-y-4">
                 <div className="rounded-md border border-yellow-400 bg-yellow-50 px-3 py-2 text-xs text-yellow-950">
                   <strong>Irreversible action:</strong> Once executed, personal data is one-way
-                  anonymized to <code>Deleted User [{erasurePreflight.requestId}]</code>, storage
-                  files are removed, and Auth credentials are hard-deleted as the final step.
+                  anonymized to <code>deleted user deleted user</code> (
+                  <code>{erasurePreflight.anonymizedEmail || "deletedN@dsp.com"}</code>), address/NI/passport/licence
+                  fields are scrubbed to standard placeholders, storage files are removed, and Auth
+                  credentials are hard-deleted as the final step.
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2 text-xs">

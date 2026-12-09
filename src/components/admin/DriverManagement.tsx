@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
@@ -29,7 +30,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Loader2, Edit, Truck } from "lucide-react";
+import { Loader2, Edit, Truck, ExternalLink } from "lucide-react";
 import { format } from "date-fns";
 import { CreateDriverAccountDialog } from "@/components/admin/CreateDriverAccountDialog";
 
@@ -65,10 +66,17 @@ type DriverProfile = {
 
 export default function DriverManagement({ onDriversChanged }: { onDriversChanged?: () => void }) {
   const { toast } = useToast();
+  const navigate = useNavigate();
   const [drivers, setDrivers] = useState<DriverProfile[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedDriver, setSelectedDriver] = useState<DriverProfile | null>(null);
   const [editDialogOpen, setEditDialogOpen] = useState(false);
+  const [erasureAuditLink, setErasureAuditLink] = useState<{
+    requestId: string;
+    status: string;
+    createdAt: string;
+    fulfilledAt: string | null;
+  } | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const [formData, setFormData] = useState({
@@ -265,6 +273,7 @@ export default function DriverManagement({ onDriversChanged }: { onDriversChange
 
   const handleEditDriver = async (driver: DriverProfile) => {
     setSelectedDriver(driver);
+    setErasureAuditLink(null);
     setLicenseReplace(null);
     setPassportReplace(null);
     setPhotoReplace(null);
@@ -302,6 +311,32 @@ export default function DriverManagement({ onDriversChanged }: { onDriversChange
       if (data?.signedUrl) next[key] = data.signedUrl;
     }
     setDocPreviewUrls(next);
+
+    // Look up the triggering GDPR erasure data request for this driver record (audit trail)
+    const { data: auditEvent } = await supabase
+      .from("gdpr_request_events")
+      .select("request_id")
+      .eq("action", "erasure_audit_link")
+      .contains("detail", { driver_profile_id: driver.driver_id })
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    if (auditEvent?.request_id) {
+      const { data: reqRow } = await supabase
+        .from("gdpr_requests")
+        .select("id, status, created_at, fulfilled_at")
+        .eq("id", auditEvent.request_id)
+        .maybeSingle();
+      if (reqRow) {
+        setErasureAuditLink({
+          requestId: reqRow.id,
+          status: reqRow.status,
+          createdAt: reqRow.created_at,
+          fulfilledAt: reqRow.fulfilled_at,
+        });
+      }
+    }
   };
 
   const handleUpdateDriver = async (e: React.FormEvent) => {
@@ -514,6 +549,7 @@ export default function DriverManagement({ onDriversChanged }: { onDriversChange
           setEditDialogOpen(open);
           if (!open) {
             setSelectedDriver(null);
+            setErasureAuditLink(null);
             setDocPreviewUrls({});
             setLicenseReplace(null);
             setPassportReplace(null);
@@ -528,6 +564,36 @@ export default function DriverManagement({ onDriversChanged }: { onDriversChange
               Update driver personal information and driver-specific details
             </DialogDescription>
           </DialogHeader>
+          {erasureAuditLink && (
+            <div className="rounded-md border border-yellow-400 bg-yellow-50 p-3 text-sm text-yellow-950">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="font-semibold">GDPR Erasure Audit Trail</p>
+                  <p className="text-xs">
+                    This profile was anonymized under Data Request{" "}
+                    <code className="font-mono">{erasureAuditLink.requestId}</code> (
+                    {erasureAuditLink.status}
+                    {erasureAuditLink.fulfilledAt
+                      ? `, completed ${format(new Date(erasureAuditLink.fulfilledAt), "PPp")}`
+                      : ""}
+                    ).
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    setEditDialogOpen(false);
+                    navigate(`/data-requests?requestId=${encodeURIComponent(erasureAuditLink.requestId)}`);
+                  }}
+                >
+                  <ExternalLink className="mr-1.5 h-3.5 w-3.5" />
+                  View Data Request
+                </Button>
+              </div>
+            </div>
+          )}
           <form onSubmit={handleUpdateDriver} className="space-y-4">
             <div className="space-y-4">
               <h3 className="font-semibold text-sm">Personal Information</h3>

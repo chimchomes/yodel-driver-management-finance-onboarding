@@ -23,6 +23,7 @@ export type ErasurePreflight = {
   subjectUserId: string | null;
   driverProfileId: string | null;
   operatorId: string | null;
+  anonymizedEmail?: string | null;
   authWillDelete: boolean;
   willAnonymize: ErasurePlanItem[];
   willDelete: ErasurePlanItem[];
@@ -36,6 +37,7 @@ export type ErasureReport = {
   companyName: string;
   track: ErasureTrack;
   operatorId: string | null;
+  anonymizedEmail?: string | null;
   additionalText: string | null;
   generatedAt: string;
   anonymized: ErasurePlanItem[];
@@ -90,6 +92,7 @@ export function buildErasureReportPdfBase64(report: ErasureReport): string {
       ["Account track", report.track === "active" ? "Active user" : "Inactive user"],
       ["Requester email", report.requesterEmail],
       ["Company", report.companyName],
+      ["Anonymized profile", `deleted user deleted user (${report.anonymizedEmail || "deletedN@dsp.com"})`],
       ["System ID retained", report.operatorId ? `Operator ID ${report.operatorId}` : "None"],
       ["Auth credentials", report.authHardDeleted ? "Permanently hard-deleted" : "No auth account linked"],
       ["Request details", report.additionalText || "—"],

@@ -18,6 +18,36 @@ type StorageFileRef = {
   path: string;
 };
 
+// Standard format-valid placeholders (every letter -> A, every digit -> 0) so all Postgres
+// CHECK constraints on driver_profiles (postcode, NI, passport, UK driving licence, DVLA) pass.
+const DELETED_FIRST_NAME = "deleted user";
+const DELETED_SURNAME = "deleted user";
+const DELETED_FULL_NAME = "deleted user deleted user";
+const DELETED_ADDRESS_LINE_1 = "00 AAAAAAAA AAAAAA";
+const DELETED_POSTCODE = "AA0 0AA";
+const DELETED_NI_NUMBER = "AA000000A";
+const DELETED_PASSPORT_NUMBER = "000000000";
+const DELETED_LICENSE_NUMBER = "AAAAA000000AAAAA";
+const DELETED_DVLA_CODE = "AAAA0000";
+
+async function getNextDeletedEmail(supabase: SupabaseClient): Promise<string> {
+  const { data } = await supabase
+    .from("driver_profiles")
+    .select("email")
+    .ilike("email", "deleted%@dsp.com");
+
+  let maxN = 0;
+  for (const r of data || []) {
+    const email = typeof r.email === "string" ? r.email.trim() : "";
+    const match = /^deleted(\d+)@dsp\.com$/i.exec(email);
+    if (match) {
+      const n = Number.parseInt(match[1], 10);
+      if (Number.isFinite(n) && n > maxN) maxN = n;
+    }
+  }
+  return `deleted${maxN + 1}@dsp.com`;
+}
+
 function normalizeStoragePath(raw: unknown, bucket: string): string | null {
   if (typeof raw !== "string") return null;
   const trimmed = raw.trim();
@@ -307,29 +337,17 @@ serve(async (req) => {
       onboardingRows: (onboardingRows as Record<string, unknown>[]) || [],
     });
 
-    const keepAnonymizedDriverStub =
-      Boolean(driverProfileId) &&
-      (track === "inactive" || payslipsCount > 0 || incidentsCount > 0);
-
-    const anonymizedLabel = `Deleted User [${requestId}]`;
+    const previewAnonymizedEmail = await getNextDeletedEmail(supabase);
     const willAnonymize: PlanItem[] = [];
     const willDelete: PlanItem[] = [];
     const willRetain: PlanItem[] = [];
 
     if (driverProfileId) {
-      if (keepAnonymizedDriverStub) {
-        willAnonymize.push({
-          target: "driver_profiles",
-          count: 1,
-          detail: `Swap name/email/address/identifiers to "${anonymizedLabel}"; preserve system operator_id (${operatorId || "none"}) and unlink auth user_id`,
-        });
-      } else {
-        willDelete.push({
-          target: "driver_profiles",
-          count: 1,
-          detail: "Active user with no statutory financial/incident rows — delete profile & contact info",
-        });
-      }
+      willAnonymize.push({
+        target: "driver_profiles",
+        count: 1,
+        detail: `Set name to "${DELETED_FULL_NAME}", email to ${previewAnonymizedEmail}, scrub address/NI/passport/licence to standard placeholders, preserve operator_id (${operatorId || "none"}), and unlink auth user_id`,
+      });
     }
 
     if (activityCount > 0) {
@@ -419,6 +437,7 @@ serve(async (req) => {
       subjectUserId,
       driverProfileId,
       operatorId,
+      anonymizedEmail: previewAnonymizedEmail,
       authWillDelete: authUserExists,
       willAnonymize,
       willDelete,
@@ -457,36 +476,39 @@ serve(async (req) => {
     }
 
     const nowIso = new Date().toISOString();
-    const shortId = requestId.slice(0, 8);
-    const anonymizedEmail = `deleted-${shortId}@anonymized.invalid`;
+    let anonymizedEmail = await getNextDeletedEmail(supabase);
     const errors: string[] = [];
 
-    // 1. Anonymize personal data in place (preserving system IDs like operator_id and 6-year financial records)
+    // 1. Anonymize personal data in place on every deleted driver profile
+    // (preserving only operator_id and 6-year financial records)
     if (driverProfileId) {
-      if (keepAnonymizedDriverStub) {
+      let updated = false;
+      for (let attempt = 0; attempt < 5; attempt++) {
+        if (attempt > 0) {
+          anonymizedEmail = await getNextDeletedEmail(supabase);
+        }
         const { error: dpErr } = await supabase
           .from("driver_profiles")
           .update({
-            name: anonymizedLabel,
-            first_name: null,
-            surname: null,
+            name: DELETED_FULL_NAME,
+            first_name: DELETED_FIRST_NAME,
+            surname: DELETED_SURNAME,
             email: anonymizedEmail,
             active: false,
             user_id: null,
             contact_phone: null,
-            address: null,
-            address_line_1: null,
+            address_line_1: DELETED_ADDRESS_LINE_1,
             address_line_2: null,
             address_line_3: null,
-            postcode: null,
+            postcode: DELETED_POSTCODE,
             emergency_contact_name: null,
             emergency_contact_phone: null,
-            license_number: null,
+            license_number: DELETED_LICENSE_NUMBER,
             license_expiry: null,
-            national_insurance: null,
-            passport_number: null,
+            national_insurance: DELETED_NI_NUMBER,
+            passport_number: DELETED_PASSPORT_NUMBER,
             passport_expiry: null,
-            dvla_code: null,
+            dvla_code: DELETED_DVLA_CODE,
             driver_availability: null,
             license_picture: null,
             passport_upload: null,
@@ -495,14 +517,19 @@ serve(async (req) => {
           })
           .eq("id", driverProfileId)
           .eq("tenant_id", row.tenant_id);
-        if (dpErr) errors.push(`driver_profiles anonymize: ${dpErr.message}`);
-      } else {
-        const { error: dpDelErr } = await supabase
-          .from("driver_profiles")
-          .delete()
-          .eq("id", driverProfileId)
-          .eq("tenant_id", row.tenant_id);
-        if (dpDelErr) errors.push(`driver_profiles delete: ${dpDelErr.message}`);
+        if (!dpErr) {
+          updated = true;
+          break;
+        }
+        // Retry if another concurrent deletion grabbed the same deletedN@dsp.com
+        if (dpErr.code === "23505" && dpErr.message.includes("email")) {
+          continue;
+        }
+        errors.push(`driver_profiles anonymize: ${dpErr.message}`);
+        break;
+      }
+      if (!updated && errors.length === 0) {
+        errors.push("driver_profiles anonymize: could not allocate unique deletedN@dsp.com email");
       }
     }
 
@@ -609,7 +636,9 @@ serve(async (req) => {
         driver_profile_id: driverProfileId,
         operator_id: operatorId,
         track,
-        anonymized_label: anonymizedLabel,
+        anonymized_label: DELETED_FULL_NAME,
+        anonymized_email: anonymizedEmail,
+        original_requester_email: row.email,
         anonymized: willAnonymize,
         deleted: willDelete,
         retained: willRetain,
@@ -713,6 +742,7 @@ serve(async (req) => {
         ok: true,
         status: "fulfilled",
         track,
+        anonymizedEmail,
         authHardDeleted,
         storageFilesDeleted: storageResults.length,
         emailId: resBody?.messageId ?? null,
