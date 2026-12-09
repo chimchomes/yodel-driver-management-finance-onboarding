@@ -16,20 +16,59 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+import { Info } from "lucide-react";
+import {
   buildRectificationReportPdfBase64,
   labelForField,
   type RectificationChange,
 } from "@/lib/gdprRectificationReport";
 
 const REQUEST_TYPES = [
-  { id: "lawful_basis", label: "Lawful basis / transparency" },
-  { id: "access", label: "Access (copy of my data)" },
-  { id: "rectification", label: "Rectification (correct my data)" },
-  { id: "erasure", label: "Erasure (Delete Request)" },
-  { id: "restriction", label: "Restriction of processing" },
-  { id: "portability", label: "Portability (machine-readable export)" },
-  { id: "objection", label: "Objection to processing" },
-  { id: "breach_notification", label: "Breach notification enquiry" },
+  {
+    id: "lawful_basis",
+    label: "Lawful basis / transparency",
+    law: "UK GDPR Articles 6, 13 & 14 (Lawful basis & transparency)",
+  },
+  {
+    id: "access",
+    label: "Access (copy of my data)",
+    law: "UK GDPR Article 15 / Data Protection Act 2018 s.45 (Right of access)",
+  },
+  {
+    id: "rectification",
+    label: "Rectification (correct my data)",
+    law: "UK GDPR Article 16 / Data Protection Act 2018 s.46 (Right to rectification)",
+  },
+  {
+    id: "erasure",
+    label: "Erasure (Delete Request)",
+    law: "UK GDPR Article 17 / Data Protection Act 2018 s.47 (Right to erasure)",
+  },
+  {
+    id: "restriction",
+    label: "Restriction of processing",
+    law: "UK GDPR Article 18 / Data Protection Act 2018 s.47 (Right to restriction of processing)",
+  },
+  {
+    id: "portability",
+    label: "Portability (machine-readable export)",
+    law: "UK GDPR Article 20 (Right to data portability)",
+  },
+  {
+    id: "objection",
+    label: "Objection to processing",
+    law: "UK GDPR Article 21 (Right to object to processing)",
+  },
+  {
+    id: "breach_notification",
+    label: "Breach notification enquiry",
+    law: "UK GDPR Articles 33 & 34 / Data Protection Act 2018 s.67–68 (Personal data breach notification)",
+  },
 ] as const;
 
 type RequestTypeId = (typeof REQUEST_TYPES)[number]["id"];
@@ -538,19 +577,37 @@ export default function DataRequest() {
             </>
           ) : (
             <>
-              <div className="space-y-3">
-                <Label>Request types</Label>
-                {REQUEST_TYPES.map((t) => (
-                  <label key={t.id} className="flex min-w-0 items-start gap-3 text-sm">
-                    <Checkbox
-                      checked={!!selected[t.id]}
-                      onCheckedChange={(v) => toggleType(t.id, v === true)}
-                      className="mt-0.5 shrink-0"
-                    />
-                    <span className="min-w-0 break-words leading-snug">{t.label}</span>
-                  </label>
-                ))}
-              </div>
+              <TooltipProvider delayDuration={150}>
+                <div className="space-y-3">
+                  <Label>Request types</Label>
+                  {REQUEST_TYPES.map((t) => (
+                    <div key={t.id} className="flex min-w-0 items-start gap-2 text-sm">
+                      <label className="flex min-w-0 flex-1 items-start gap-3 cursor-pointer">
+                        <Checkbox
+                          checked={!!selected[t.id]}
+                          onCheckedChange={(v) => toggleType(t.id, v === true)}
+                          className="mt-0.5 shrink-0"
+                        />
+                        <span className="min-w-0 break-words leading-snug">{t.label}</span>
+                      </label>
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <button
+                            type="button"
+                            aria-label={`Law for ${t.label}`}
+                            className="mt-0.5 shrink-0 text-muted-foreground hover:text-foreground focus:outline-none"
+                          >
+                            <Info className="h-3.5 w-3.5" />
+                          </button>
+                        </TooltipTrigger>
+                        <TooltipContent side="right" className="max-w-xs text-xs">
+                          {t.law}
+                        </TooltipContent>
+                      </Tooltip>
+                    </div>
+                  ))}
+                </div>
+              </TooltipProvider>
 
               {wantsErasure && <ErasureWarningBanner />}
 

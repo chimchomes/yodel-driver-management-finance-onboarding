@@ -57,6 +57,11 @@ import {
   buildObjectionReportPdfBase64,
   type ObjectionPackage,
 } from "@/lib/gdprObjectionReport";
+import {
+  buildBreachReportPdfBase64,
+  type BreachIcoStatus,
+  type BreachOutcome,
+} from "@/lib/gdprBreachReport";
 
 type GdprRequest = {
   id: string;
@@ -128,6 +133,17 @@ export default function DataRequestsAdmin() {
   const [objectionSubject, setObjectionSubject] = useState("");
   const [objectionBody, setObjectionBody] = useState("");
   const [objectionSending, setObjectionSending] = useState(false);
+  const [breachDialogOpen, setBreachDialogOpen] = useState(false);
+  const [breachOutcome, setBreachOutcome] = useState<BreachOutcome>("no_breach");
+  const [breachIcoStatus, setBreachIcoStatus] = useState<BreachIcoStatus>("not_required");
+  const [breachIcoRef, setBreachIcoRef] = useState("");
+  const [breachSummary, setBreachSummary] = useState("");
+  const [breachDataCategories, setBreachDataCategories] = useState("");
+  const [breachContainment, setBreachContainment] = useState("");
+  const [breachRecommendedSteps, setBreachRecommendedSteps] = useState("");
+  const [breachSubject, setBreachSubject] = useState("");
+  const [breachBody, setBreachBody] = useState("");
+  const [breachSending, setBreachSending] = useState(false);
 
   const load = useCallback(async () => {
     if (!tenant?.id) return;
@@ -880,6 +896,161 @@ export default function DataRequestsAdmin() {
     }
   };
 
+  const buildBreachDraftBody = (
+    outcome: BreachOutcome,
+    reqId: string,
+    companyName: string,
+    opts?: {
+      summary?: string;
+      categories?: string;
+      containment?: string;
+      icoStatus?: BreachIcoStatus;
+      icoRef?: string;
+      recommended?: string;
+    },
+  ) => {
+    if (outcome === "no_breach") {
+      return [
+        "Hello,",
+        "",
+        `Thank you for your breach notification enquiry (Request ID: ${reqId}).`,
+        "",
+        `We have reviewed the security, access, and audit logs for ${companyName} and confirm that no personal data breach involving your records has been identified.`,
+        "",
+        "Your personal data is protected by row-level security policies that restrict access to authorized staff only. Because no reportable breach occurred, no notification to the ICO under Article 33 of the UK GDPR was required.",
+        "",
+        "If you have a specific concern (such as a suspicious message or suspected unauthorized access), please reply with details so we can investigate immediately. You also have the right to contact the Information Commissioner's Office (ICO) at ico.org.uk.",
+        "",
+        "Kind regards,",
+        companyName,
+      ].join("\n");
+    }
+
+    const icoLine =
+      opts?.icoStatus === "reported_to_ico"
+        ? `ICO notification status: Reported to the ICO under Article 33${opts.icoRef ? ` (Reference: ${opts.icoRef})` : ""}.`
+        : opts?.icoStatus === "under_assessment"
+          ? "ICO notification status: Under 72-hour Article 33 assessment."
+          : "ICO notification status: Assessed as not requiring ICO notification.";
+
+    return [
+      "Hello,",
+      "",
+      `We are writing under Article 34 of the UK GDPR in response to your breach notification enquiry (Request ID: ${reqId}).`,
+      "",
+      `Incident summary & discovery date: ${opts?.summary || "[Enter incident summary and discovery date]"}`,
+      `Categories of personal data affected: ${opts?.categories || "[Enter affected data categories]"}`,
+      `Containment & remediation steps taken: ${opts?.containment || "[Enter containment and mitigation steps]"}`,
+      icoLine,
+      `Recommended steps for you: ${opts?.recommended || "We recommend resetting your password and remaining alert for unexpected emails or messages."}`,
+      "",
+      "Please reply to this email if you have any questions. You also have the right to contact the Information Commissioner's Office (ICO) at ico.org.uk.",
+      "",
+      "Kind regards,",
+      companyName,
+    ].join("\n");
+  };
+
+  const openBreachResponse = () => {
+    if (!selected || !tenant || selected.request_type !== "breach_notification") return;
+    const companyName = tenant.company_name || "our company";
+    setBreachOutcome("no_breach");
+    setBreachIcoStatus("not_required");
+    setBreachIcoRef("");
+    setBreachSummary("");
+    setBreachDataCategories("");
+    setBreachContainment("");
+    setBreachRecommendedSteps("");
+    setBreachSubject(`Your Breach Notification Enquiry (${selected.id}) — fulfilled`);
+    setBreachBody(buildBreachDraftBody("no_breach", selected.id, companyName));
+    setBreachDialogOpen(true);
+  };
+
+  const handleBreachOutcomeChange = (next: BreachOutcome) => {
+    setBreachOutcome(next);
+    const nextIco: BreachIcoStatus = next === "no_breach" ? "not_required" : "under_assessment";
+    setBreachIcoStatus(nextIco);
+    if (selected && tenant) {
+      setBreachBody(
+        buildBreachDraftBody(next, selected.id, tenant.company_name || "our company", {
+          summary: breachSummary,
+          categories: breachDataCategories,
+          containment: breachContainment,
+          icoStatus: nextIco,
+          icoRef: breachIcoRef,
+          recommended: breachRecommendedSteps,
+        }),
+      );
+    }
+  };
+
+  const sendBreachResponse = async () => {
+    if (!selected || !tenant) return;
+    setBreachSending(true);
+    try {
+      const pdfBase64 = buildBreachReportPdfBase64({
+        requestId: selected.id,
+        requesterEmail: selected.email,
+        companyName: tenant.company_name || tenant.id,
+        outcome: breachOutcome,
+        icoStatus: breachIcoStatus,
+        icoReference: breachIcoRef.trim() || null,
+        breachSummary: breachSummary.trim() || null,
+        dataCategoriesAffected: breachDataCategories.trim() || null,
+        containmentSteps: breachContainment.trim() || null,
+        recommendedSteps: breachRecommendedSteps.trim() || null,
+        additionalText: selected.additional_text,
+        generatedAt: new Date().toISOString(),
+      });
+      const html = breachBody
+        .split("\n")
+        .map((line) => (line.trim() ? `<p>${line.replace(/</g, "&lt;")}</p>` : "<br/>"))
+        .join("");
+
+      const { data, error } = await supabase.functions.invoke("send-gdpr-breach-response", {
+        body: {
+          requestId: selected.id,
+          pdfBase64,
+          pdfFilename: `breach-response-${selected.id.slice(0, 8)}.pdf`,
+          emailSubject: breachSubject,
+          emailHtml: html,
+          outcome: breachOutcome,
+          icoStatus: breachIcoStatus,
+        },
+      });
+      if (error) throw error;
+      if (data?.error) throw new Error(data.error);
+
+      toast({
+        title: "Breach response sent",
+        description: `Sent Article 33–34 response PDF to ${selected.email} and marked fulfilled. No underlying records were modified.`,
+      });
+      setBreachDialogOpen(false);
+      await load();
+      const refreshed = (
+        await supabase.from("gdpr_requests").select("*").eq("id", selected.id).maybeSingle()
+      ).data;
+      setSelected((refreshed as GdprRequest) || null);
+      const { data: eventRows } = await supabase
+        .from("gdpr_request_events")
+        .select("*")
+        .eq("request_id", selected.id)
+        .order("created_at", { ascending: true });
+      setEvents((eventRows as EvidenceEvent[]) || []);
+    } catch (err: unknown) {
+      toast({
+        title: "Send failed",
+        description:
+          err instanceof Error
+            ? err.message
+            : "Check BREVO_API_KEY and deploy send-gdpr-breach-response",
+        variant: "destructive",
+      });
+    } finally {
+      setBreachSending(false);
+    }
+  };
+
   return (
     <AuthGuard allowedRoles={["admin"]}>
       <div className="mx-auto w-full max-w-6xl min-w-0 space-y-6 overflow-x-hidden p-4 md:p-6">
@@ -1105,9 +1276,20 @@ export default function DataRequestsAdmin() {
               )}
 
               {selected.request_type === "breach_notification" && (
-                <p className="break-words text-sm text-muted-foreground">
-                  Handle this request operationally, then mark fulfilled or rejected and notify the requester.
-                </p>
+                <div className="space-y-2">
+                  <p className="break-words text-sm text-muted-foreground">
+                    Review your security and access logs, then choose whether a breach was
+                    identified (UK GDPR Articles 33–34) and send the response PDF. No underlying
+                    user records are modified.
+                  </p>
+                  <Button
+                    className="w-full sm:w-auto"
+                    disabled={loading || selected.status === "fulfilled"}
+                    onClick={openBreachResponse}
+                  >
+                    Review &amp; send breach response
+                  </Button>
+                </div>
               )}
 
               <div className="flex flex-wrap gap-2 pt-2">
@@ -1757,6 +1939,167 @@ export default function DataRequestsAdmin() {
                 onClick={() => void sendObjectionResponse()}
               >
                 {objectionSending ? "Sending…" : "Send PDF + JSON & mark fulfilled"}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+        <Dialog open={breachDialogOpen} onOpenChange={setBreachDialogOpen}>
+          <DialogContent className="max-h-[90vh] w-[min(100vw-1.5rem,46rem)] max-w-3xl overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle>Breach Notification Enquiry (Articles 33–34) — Response</DialogTitle>
+              <DialogDescription>
+                Select the investigation outcome, review the drafted reply, and send with the
+                in-memory REQUEST FULFILLED PDF. No driver records are modified.
+              </DialogDescription>
+            </DialogHeader>
+
+            <div className="space-y-4">
+              <div className="space-y-1.5">
+                <Label>Investigation outcome</Label>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={breachOutcome === "no_breach" ? "default" : "outline"}
+                    onClick={() => handleBreachOutcomeChange("no_breach")}
+                  >
+                    No breach identified
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={breachOutcome === "breach_confirmed" ? "destructive" : "outline"}
+                    onClick={() => handleBreachOutcomeChange("breach_confirmed")}
+                  >
+                    Breach confirmed / under investigation
+                  </Button>
+                </div>
+              </div>
+
+              {breachOutcome === "breach_confirmed" && (
+                <div className="space-y-3 rounded-md border p-3">
+                  <div className="space-y-1">
+                    <Label htmlFor="breach-summary">Incident summary &amp; discovery date</Label>
+                    <Input
+                      id="breach-summary"
+                      value={breachSummary}
+                      onChange={(e) => setBreachSummary(e.target.value)}
+                      placeholder="e.g. Unauthorized access detected on 2026-12-09..."
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="breach-categories">Categories of data affected</Label>
+                    <Input
+                      id="breach-categories"
+                      value={breachDataCategories}
+                      onChange={(e) => setBreachDataCategories(e.target.value)}
+                      placeholder="e.g. Contact details, driving licence number..."
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="breach-containment">Containment &amp; remediation steps</Label>
+                    <Input
+                      id="breach-containment"
+                      value={breachContainment}
+                      onChange={(e) => setBreachContainment(e.target.value)}
+                      placeholder="e.g. Revoked sessions, rotated keys, patched RLS..."
+                    />
+                  </div>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div className="space-y-1">
+                      <Label htmlFor="breach-ico">ICO notification status (Article 33)</Label>
+                      <select
+                        id="breach-ico"
+                        className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                        value={breachIcoStatus}
+                        onChange={(e) => setBreachIcoStatus(e.target.value as BreachIcoStatus)}
+                      >
+                        <option value="under_assessment">Under 72-hour assessment</option>
+                        <option value="reported_to_ico">Reported to ICO</option>
+                        <option value="not_required">Not required (low risk)</option>
+                      </select>
+                    </div>
+                    <div className="space-y-1">
+                      <Label htmlFor="breach-ico-ref">ICO reference (optional)</Label>
+                      <Input
+                        id="breach-ico-ref"
+                        value={breachIcoRef}
+                        onChange={(e) => setBreachIcoRef(e.target.value)}
+                        placeholder="ICO case reference"
+                      />
+                    </div>
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="breach-recommended">Recommended steps for the driver</Label>
+                    <Input
+                      id="breach-recommended"
+                      value={breachRecommendedSteps}
+                      onChange={(e) => setBreachRecommendedSteps(e.target.value)}
+                      placeholder="e.g. Reset password, watch for phishing..."
+                    />
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => {
+                      if (!selected || !tenant) return;
+                      setBreachBody(
+                        buildBreachDraftBody(
+                          "breach_confirmed",
+                          selected.id,
+                          tenant.company_name || "our company",
+                          {
+                            summary: breachSummary,
+                            categories: breachDataCategories,
+                            containment: breachContainment,
+                            icoStatus: breachIcoStatus,
+                            icoRef: breachIcoRef,
+                            recommended: breachRecommendedSteps,
+                          },
+                        ),
+                      );
+                    }}
+                  >
+                    Refresh email draft from fields
+                  </Button>
+                </div>
+              )}
+
+              <div className="space-y-1">
+                <Label htmlFor="breach-to">To (from request)</Label>
+                <Input id="breach-to" readOnly value={selected?.email || ""} />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="breach-subject">Subject</Label>
+                <Input
+                  id="breach-subject"
+                  value={breachSubject}
+                  onChange={(e) => setBreachSubject(e.target.value)}
+                />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="breach-body">Email body</Label>
+                <Textarea
+                  id="breach-body"
+                  className="min-h-[12rem]"
+                  value={breachBody}
+                  onChange={(e) => setBreachBody(e.target.value)}
+                />
+              </div>
+            </div>
+
+            <DialogFooter className="gap-2 sm:gap-0">
+              <Button
+                variant="outline"
+                disabled={breachSending}
+                onClick={() => setBreachDialogOpen(false)}
+              >
+                Cancel
+              </Button>
+              <Button disabled={breachSending} onClick={() => void sendBreachResponse()}>
+                {breachSending ? "Sending…" : "Send response & mark fulfilled"}
               </Button>
             </DialogFooter>
           </DialogContent>
