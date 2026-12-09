@@ -144,6 +144,33 @@ export default function DataRequestsAdmin() {
   const [breachSubject, setBreachSubject] = useState("");
   const [breachBody, setBreachBody] = useState("");
   const [breachSending, setBreachSending] = useState(false);
+  const [clearingTokens, setClearingTokens] = useState(false);
+
+  const clearExpiredTokens = async () => {
+    if (!tenant?.id) return;
+    if (!window.confirm("Remove expired GDPR access-link tokens older than 30 minutes?")) return;
+    setClearingTokens(true);
+    try {
+      const { data, error } = await supabase.functions.invoke("gdpr-request-access-link", {
+        body: { mode: "purge_expired", tenantId: tenant.id },
+      });
+      if (error) throw error;
+      if (data?.error) throw new Error(data.error);
+      const count = typeof data?.deletedCount === "number" ? data.deletedCount : 0;
+      toast({
+        title: "Expired tokens cleared",
+        description: `${count} expired token${count === 1 ? "" : "s"} removed.`,
+      });
+    } catch (err: unknown) {
+      toast({
+        title: "Could not clear tokens",
+        description: err instanceof Error ? err.message : "Error",
+        variant: "destructive",
+      });
+    } finally {
+      setClearingTokens(false);
+    }
+  };
 
   const load = useCallback(async () => {
     if (!tenant?.id) return;
@@ -1062,9 +1089,19 @@ export default function DataRequestsAdmin() {
         </div>
 
         <Card className="min-w-0 overflow-hidden">
-          <CardHeader>
-            <CardTitle>Inbox</CardTitle>
-            <CardDescription>{loading ? "Loading…" : `${rows.length} request(s)`}</CardDescription>
+          <CardHeader className="flex flex-row items-start justify-between gap-2 space-y-0">
+            <div>
+              <CardTitle>Inbox</CardTitle>
+              <CardDescription>{loading ? "Loading…" : `${rows.length} request(s)`}</CardDescription>
+            </div>
+            <button
+              type="button"
+              disabled={clearingTokens}
+              onClick={() => void clearExpiredTokens()}
+              className="text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground disabled:opacity-50"
+            >
+              {clearingTokens ? "Clearing…" : "Clear expired tokens"}
+            </button>
           </CardHeader>
           <CardContent className="min-w-0 px-2 sm:px-6">
             <div className="w-full max-w-full overflow-x-auto">

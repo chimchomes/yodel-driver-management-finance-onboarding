@@ -107,7 +107,68 @@ serve(async (req) => {
     });
 
     const body = await req.json().catch(() => ({}));
-    const mode = body?.mode === "verify" ? "verify" : "request";
+    const mode =
+      body?.mode === "verify"
+        ? "verify"
+        : body?.mode === "purge_expired"
+          ? "purge_expired"
+          : "request";
+
+    // --- PURGE EXPIRED MODE: tenant admin deletes expired used access tokens (> 30 min past expiry) ---
+    if (mode === "purge_expired") {
+      const authHeader = req.headers.get("Authorization") || "";
+      const jwt = authHeader.replace(/^Bearer\s+/i, "");
+      if (!jwt) {
+        return new Response(JSON.stringify({ error: "Unauthorized" }), {
+          status: 401,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+
+      const { data: userRes, error: userErr } = await supabaseAdmin.auth.getUser(jwt);
+      if (userErr || !userRes?.user) {
+        return new Response(JSON.stringify({ error: "Unauthorized" }), {
+          status: 401,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+
+      const tenantId = typeof body?.tenantId === "string" ? body.tenantId.trim() : "";
+      if (!tenantId) {
+        return new Response(JSON.stringify({ error: "tenantId is required" }), {
+          status: 400,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+
+      const { data: roleRows } = await supabaseAdmin
+        .from("user_roles")
+        .select("role, tenant_id")
+        .eq("user_id", userRes.user.id)
+        .eq("role", "admin")
+        .eq("tenant_id", tenantId);
+
+      if (!roleRows?.length) {
+        return new Response(JSON.stringify({ error: "Forbidden: tenant admin only" }), {
+          status: 403,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+
+      const cutoffIso = new Date(Date.now() - 30 * 60 * 1000).toISOString();
+      const { error: deleteErr, count } = await supabaseAdmin
+        .from("gdpr_used_access_tokens")
+        .delete({ count: "exact" })
+        .eq("tenant_id", tenantId)
+        .lt("expires_at", cutoffIso);
+
+      if (deleteErr) throw deleteErr;
+
+      return new Response(
+        JSON.stringify({ ok: true, deletedCount: count ?? 0 }),
+        { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+      );
+    }
 
     // --- VERIFY MODE: validate signed link token & check gdpr_used_access_tokens ---
     if (mode === "verify") {
