@@ -60,13 +60,25 @@ export default function PrivacyPolicy() {
       <section>
         <h2>Retention</h2>
         <p>
-          Account, onboarding, invoice, and document data are kept for as long as needed to provide the
-          service to the relevant tenant and to meet legal or accounting obligations. Inactive users are
-          deleted 90 days after being set to inactive. The deletion process is anonymisation of personal
-          data, while transactional data (such as payslips, invoices, and expenses) is kept in
-          anonymised form for reporting, legal, and accounting purposes. When a tenant or account ends,
-          personal data is deleted or anonymised according to the operational erasure process, unless a
-          longer retention period is required by law.
+          Account, onboarding, invoice, and document data are kept only as long as needed to provide the
+          service to the tenant and to meet legal or accounting obligations. When a tenant or account
+          ends, data is deleted or anonymised through the operational erasure process, unless a longer
+          period is required by law.
+        </p>
+        <p>
+          Inactive users are deleted 90 days after being set to inactive. The deletion process is
+          anonymisation of personal data. Transactional data is kept in anonymised form for reporting,
+          legal, and accounting purposes.
+        </p>
+        <p>
+          During erasure, activity logs are anonymised in place rather than deleted: the email address
+          is replaced with a placeholder, and the IP address, user agent, and user ID are removed. GDPR
+          request and event records are kept as compliance audit evidence and are not purged.
+        </p>
+        <p>
+          Supabase platform logs (authentication, API, storage, and edge function logs) and database
+          backups are outside the app&apos;s direct control and roll off automatically under
+          Supabase&apos;s own retention windows (90 days for database backups).
         </p>
       </section>
 
