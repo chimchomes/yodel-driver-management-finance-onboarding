@@ -102,6 +102,10 @@ export default function DataRequestsAdmin() {
   const [erasureSubject, setErasureSubject] = useState("");
   const [erasureBody, setErasureBody] = useState("");
   const [erasureExecuting, setErasureExecuting] = useState(false);
+  const [restrictionDialogOpen, setRestrictionDialogOpen] = useState(false);
+  const [restrictionSubject, setRestrictionSubject] = useState("");
+  const [restrictionBody, setRestrictionBody] = useState("");
+  const [restrictionSending, setRestrictionSending] = useState(false);
 
   const load = useCallback(async () => {
     if (!tenant?.id) return;
@@ -584,6 +588,78 @@ export default function DataRequestsAdmin() {
     }
   };
 
+  const openRestrictionResponse = () => {
+    if (!selected || !tenant || selected.request_type !== "restriction") return;
+    const companyName = tenant.company_name || "our company";
+    setRestrictionSubject(`Your Restriction of Processing request (${selected.id})`);
+    setRestrictionBody(
+      [
+        "Hello,",
+        "",
+        `Thank you for your restriction of processing request (Request ID: ${selected.id}).`,
+        "",
+        `Your personal data at ${companyName} is stored solely for payroll and administrative purposes. Access to your records is limited to authorized staff through row-level security policies, and no marketing or profiling is performed.`,
+        "",
+        "No changes have been made to your underlying records.",
+        "",
+        "If you would like your personal data removed entirely, you can raise an Erasure (Delete Request) at any time through the Data Request page.",
+        "",
+        "Kind regards,",
+        companyName,
+      ].join("\n"),
+    );
+    setRestrictionDialogOpen(true);
+  };
+
+  const sendRestrictionResponse = async () => {
+    if (!selected) return;
+    setRestrictionSending(true);
+    try {
+      const html = restrictionBody
+        .split("\n")
+        .map((line) => (line.trim() ? `<p>${line.replace(/</g, "&lt;")}</p>` : "<br/>"))
+        .join("");
+
+      const { data, error } = await supabase.functions.invoke("send-gdpr-restriction-response", {
+        body: {
+          requestId: selected.id,
+          emailSubject: restrictionSubject,
+          emailHtml: html,
+        },
+      });
+      if (error) throw error;
+      if (data?.error) throw new Error(data.error);
+
+      toast({
+        title: "Response sent",
+        description: `Sent restriction response to ${selected.email} and marked fulfilled. No underlying records were modified.`,
+      });
+      setRestrictionDialogOpen(false);
+      await load();
+      const refreshed = (
+        await supabase.from("gdpr_requests").select("*").eq("id", selected.id).maybeSingle()
+      ).data;
+      setSelected((refreshed as GdprRequest) || null);
+      const { data: eventRows } = await supabase
+        .from("gdpr_request_events")
+        .select("*")
+        .eq("request_id", selected.id)
+        .order("created_at", { ascending: true });
+      setEvents((eventRows as EvidenceEvent[]) || []);
+    } catch (err: unknown) {
+      toast({
+        title: "Send failed",
+        description:
+          err instanceof Error
+            ? err.message
+            : "Check BREVO_API_KEY and deploy send-gdpr-restriction-response",
+        variant: "destructive",
+      });
+    } finally {
+      setRestrictionSending(false);
+    }
+  };
+
   return (
     <AuthGuard allowedRoles={["admin"]}>
       <div className="mx-auto w-full max-w-6xl min-w-0 space-y-6 overflow-x-hidden p-4 md:p-6">
@@ -751,8 +827,25 @@ export default function DataRequestsAdmin() {
                 </div>
               )}
 
-              {(selected.request_type === "restriction" ||
-                selected.request_type === "objection" ||
+              {selected.request_type === "restriction" && (
+                <div className="space-y-2">
+                  <p className="break-words text-sm text-muted-foreground">
+                    No underlying data record is modified for restriction of processing requests.
+                    Review the auto-drafted response email (explaining payroll/admin-only storage,
+                    RLS access controls, no marketing or profiling, and how to raise an erasure
+                    request if desired), then send.
+                  </p>
+                  <Button
+                    className="w-full sm:w-auto"
+                    disabled={loading || selected.status === "fulfilled"}
+                    onClick={openRestrictionResponse}
+                  >
+                    Review &amp; send response
+                  </Button>
+                </div>
+              )}
+
+              {(selected.request_type === "objection" ||
                 selected.request_type === "breach_notification") && (
                 <p className="break-words text-sm text-muted-foreground">
                   Handle this request operationally, then mark fulfilled or rejected and notify the requester.
@@ -1168,6 +1261,58 @@ export default function DataRequestsAdmin() {
                 onClick={() => void executeErasure()}
               >
                 {erasureExecuting ? "Executing erasure…" : "Confirm erasure & send email"}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+        <Dialog open={restrictionDialogOpen} onOpenChange={setRestrictionDialogOpen}>
+          <DialogContent className="max-h-[90vh] w-[min(100vw-1.5rem,42rem)] max-w-2xl overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle>Restriction of processing — Response email</DialogTitle>
+              <DialogDescription>
+                Review the auto-drafted response before sending. Sending this email marks the
+                request fulfilled and does not modify any underlying user records.
+              </DialogDescription>
+            </DialogHeader>
+
+            <div className="space-y-3">
+              <div className="space-y-1">
+                <Label htmlFor="restriction-to">To (from request)</Label>
+                <Input id="restriction-to" readOnly value={selected?.email || ""} />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="restriction-subject">Subject</Label>
+                <Input
+                  id="restriction-subject"
+                  value={restrictionSubject}
+                  onChange={(e) => setRestrictionSubject(e.target.value)}
+                />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="restriction-body">Email body</Label>
+                <Textarea
+                  id="restriction-body"
+                  className="min-h-[14rem]"
+                  value={restrictionBody}
+                  onChange={(e) => setRestrictionBody(e.target.value)}
+                />
+              </div>
+            </div>
+
+            <DialogFooter className="gap-2 sm:gap-0">
+              <Button
+                variant="outline"
+                disabled={restrictionSending}
+                onClick={() => setRestrictionDialogOpen(false)}
+              >
+                Cancel
+              </Button>
+              <Button
+                disabled={restrictionSending}
+                onClick={() => void sendRestrictionResponse()}
+              >
+                {restrictionSending ? "Sending…" : "Send email & mark fulfilled"}
               </Button>
             </DialogFooter>
           </DialogContent>
