@@ -51,6 +51,12 @@ import {
   buildPortabilityReportPdfBase64,
   type PortabilityPackage,
 } from "@/lib/gdprPortabilityReport";
+import {
+  buildObjectionJsonBase64,
+  buildObjectionPackage,
+  buildObjectionReportPdfBase64,
+  type ObjectionPackage,
+} from "@/lib/gdprObjectionReport";
 
 type GdprRequest = {
   id: string;
@@ -117,6 +123,11 @@ export default function DataRequestsAdmin() {
   const [portabilitySubject, setPortabilitySubject] = useState("");
   const [portabilityBody, setPortabilityBody] = useState("");
   const [portabilitySending, setPortabilitySending] = useState(false);
+  const [objectionDialogOpen, setObjectionDialogOpen] = useState(false);
+  const [objectionPackage, setObjectionPackage] = useState<ObjectionPackage | null>(null);
+  const [objectionSubject, setObjectionSubject] = useState("");
+  const [objectionBody, setObjectionBody] = useState("");
+  const [objectionSending, setObjectionSending] = useState(false);
 
   const load = useCallback(async () => {
     if (!tenant?.id) return;
@@ -769,6 +780,106 @@ export default function DataRequestsAdmin() {
     }
   };
 
+  const openObjectionResponse = async () => {
+    if (!selected || !tenant || selected.request_type !== "objection") return;
+    setLoading(true);
+    try {
+      const companyName = tenant.company_name || tenant.id;
+      const pkg = await buildObjectionPackage(supabase, {
+        requestId: selected.id,
+        requesterEmail: selected.email,
+        additionalText: selected.additional_text,
+        subjectUserId: selected.user_id,
+        tenantId: tenant.id,
+        companyName,
+      });
+      setObjectionPackage(pkg);
+      setObjectionSubject(`Your Objection to Processing request (${selected.id}) — fulfilled`);
+      setObjectionBody(
+        [
+          "Hello,",
+          "",
+          `We formally acknowledge your Objection to Processing request under Article 21 of the UK GDPR (Request ID: ${selected.id}).`,
+          "",
+          `We confirm that ${companyName} does not use your personal data for profiling, automated decision-making, or direct marketing. Your personal data is stored solely for payroll, operational administration, and statutory record-keeping, with access restricted to authorized staff via row-level security policies.`,
+          "",
+          "No changes have been made to your underlying records. Attached are a structured PDF report and a machine-readable JSON copy summarizing this confirmation and the user-provided data held on record.",
+          "",
+          "If you would like your personal data removed entirely, you can submit an Erasure (Delete Request) at any time through the Data Request page.",
+          "",
+          "Kind regards,",
+          companyName,
+        ].join("\n"),
+      );
+      setObjectionDialogOpen(true);
+    } catch (err: unknown) {
+      toast({
+        title: "Could not build objection response",
+        description: err instanceof Error ? err.message : "Error",
+        variant: "destructive",
+      });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const sendObjectionResponse = async () => {
+    if (!selected || !objectionPackage) return;
+    setObjectionSending(true);
+    try {
+      const pdfBase64 = buildObjectionReportPdfBase64(objectionPackage);
+      const jsonBase64 = buildObjectionJsonBase64(objectionPackage);
+      const html = objectionBody
+        .split("\n")
+        .map((line) => (line.trim() ? `<p>${line.replace(/</g, "&lt;")}</p>` : "<br/>"))
+        .join("");
+
+      const shortId = selected.id.slice(0, 8);
+      const { data, error } = await supabase.functions.invoke("send-gdpr-objection-response", {
+        body: {
+          requestId: selected.id,
+          pdfBase64,
+          jsonBase64,
+          pdfFilename: `objection-response-${shortId}.pdf`,
+          jsonFilename: `objection-response-${shortId}.json`,
+          emailSubject: objectionSubject,
+          emailHtml: html,
+        },
+      });
+      if (error) throw error;
+      if (data?.error) throw new Error(data.error);
+
+      toast({
+        title: "Objection response sent",
+        description: `Sent Article 21 PDF + JSON response to ${selected.email} and marked fulfilled. No underlying records were modified.`,
+      });
+      setObjectionDialogOpen(false);
+      setObjectionPackage(null);
+      await load();
+      const refreshed = (
+        await supabase.from("gdpr_requests").select("*").eq("id", selected.id).maybeSingle()
+      ).data;
+      setSelected((refreshed as GdprRequest) || null);
+      const { data: eventRows } = await supabase
+        .from("gdpr_request_events")
+        .select("*")
+        .eq("request_id", selected.id)
+        .order("created_at", { ascending: true });
+      setEvents((eventRows as EvidenceEvent[]) || []);
+    } catch (err: unknown) {
+      toast({
+        title: "Send failed",
+        description:
+          err instanceof Error
+            ? err.message
+            : "Check BREVO_API_KEY and deploy send-gdpr-objection-response",
+        variant: "destructive",
+      });
+    } finally {
+      setObjectionSending(false);
+    }
+  };
+
   return (
     <AuthGuard allowedRoles={["admin"]}>
       <div className="mx-auto w-full max-w-6xl min-w-0 space-y-6 overflow-x-hidden p-4 md:p-6">
@@ -976,8 +1087,24 @@ export default function DataRequestsAdmin() {
                 </div>
               )}
 
-              {(selected.request_type === "objection" ||
-                selected.request_type === "breach_notification") && (
+              {selected.request_type === "objection" && (
+                <div className="space-y-2">
+                  <p className="break-words text-sm text-muted-foreground">
+                    Formally acknowledge this Article 21 objection and confirm that no profiling,
+                    automated decision-making, or direct marketing is performed. Review and send the
+                    PDF report and machine-readable JSON; no underlying user records are modified.
+                  </p>
+                  <Button
+                    className="w-full sm:w-auto"
+                    disabled={loading || selected.status === "fulfilled"}
+                    onClick={() => void openObjectionResponse()}
+                  >
+                    Review &amp; send objection response
+                  </Button>
+                </div>
+              )}
+
+              {selected.request_type === "breach_notification" && (
                 <p className="break-words text-sm text-muted-foreground">
                   Handle this request operationally, then mark fulfilled or rejected and notify the requester.
                 </p>
@@ -1553,6 +1680,83 @@ export default function DataRequestsAdmin() {
                 onClick={() => void sendPortabilityExport()}
               >
                 {portabilitySending ? "Sending…" : "Send PDF + JSON & mark fulfilled"}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+        <Dialog open={objectionDialogOpen} onOpenChange={setObjectionDialogOpen}>
+          <DialogContent className="max-h-[90vh] w-[min(100vw-1.5rem,46rem)] max-w-3xl overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle>Objection to Processing (Article 21) — Preview &amp; Send</DialogTitle>
+              <DialogDescription>
+                Review the formal Article 21 response confirming no profiling or automated
+                decision-making is performed. Both PDF and JSON are generated in memory; driver
+                data is not modified.
+              </DialogDescription>
+            </DialogHeader>
+
+            {objectionPackage && (
+              <div className="space-y-4">
+                <div className="rounded-md border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+                  {objectionPackage.formalDetermination}
+                </div>
+
+                <div className="flex flex-wrap gap-2 text-xs">
+                  <Badge variant="outline">Profiling: Not performed</Badge>
+                  <Badge variant="outline">Automated decisions: Not performed</Badge>
+                  <Badge variant="outline">Direct marketing: Not performed</Badge>
+                  <Badge variant="outline">
+                    Profile fields: {objectionPackage.profileFields.length}
+                  </Badge>
+                  <Badge variant="outline">
+                    Uploaded docs: {objectionPackage.uploadedDocuments.length}
+                  </Badge>
+                </div>
+
+                <div className="space-y-1">
+                  <Label htmlFor="objection-to">To (from request)</Label>
+                  <Input id="objection-to" readOnly value={selected?.email || ""} />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="objection-subject">Subject</Label>
+                  <Input
+                    id="objection-subject"
+                    value={objectionSubject}
+                    onChange={(e) => setObjectionSubject(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="objection-body">Email body</Label>
+                  <Textarea
+                    id="objection-body"
+                    className="min-h-[12rem]"
+                    value={objectionBody}
+                    onChange={(e) => setObjectionBody(e.target.value)}
+                  />
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Attachments: <code>objection-response-{selected?.id.slice(0, 8)}.pdf</code> and{" "}
+                  <code>objection-response-{selected?.id.slice(0, 8)}.json</code> (generated in
+                  memory only). Sending marks the request <code>fulfilled</code> and writes only
+                  audit events.
+                </p>
+              </div>
+            )}
+
+            <DialogFooter className="gap-2 sm:gap-0">
+              <Button
+                variant="outline"
+                disabled={objectionSending}
+                onClick={() => setObjectionDialogOpen(false)}
+              >
+                Cancel
+              </Button>
+              <Button
+                disabled={objectionSending || !objectionPackage}
+                onClick={() => void sendObjectionResponse()}
+              >
+                {objectionSending ? "Sending…" : "Send PDF + JSON & mark fulfilled"}
               </Button>
             </DialogFooter>
           </DialogContent>
