@@ -540,10 +540,8 @@ serve(async (req) => {
           updated = true;
           break;
         }
-        // Fallback if migration 07_driver_profile_status.sql hasn't been applied yet
         if (includeStatusColumn && (dpErr.code === "42703" || dpErr.message.includes("status"))) {
           includeStatusColumn = false;
-          errors.push("driver_profiles.status column missing — run 07_driver_profile_status.sql");
           continue;
         }
         // Retry if another concurrent deletion grabbed the same deletedN@dsp.com

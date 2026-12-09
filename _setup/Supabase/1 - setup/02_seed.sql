@@ -19,7 +19,6 @@
 
 -- (No tenant inserts. Do not add Sample Company or any other company here.)
 
--- Backfill driver_profiles.status on any existing rows (source of truth: 07_driver_profile_status.sql)
 UPDATE public.driver_profiles
 SET status = 'deleted', active = false
 WHERE status <> 'deleted'

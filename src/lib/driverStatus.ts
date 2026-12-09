@@ -11,8 +11,7 @@ export type DriverStatusInput = {
 /**
  * Resolves a driver profile's lifecycle status: "active", "inactive", or "deleted".
  * Reads the explicit driver_profiles.status column when present, and falls back to
- * placeholder/active inspection so the UI remains safe even before migration
- * 07_driver_profile_status.sql is applied on an existing database.
+ * placeholder/active inspection when the column is absent.
  */
 export function resolveDriverStatus(driver: DriverStatusInput): DriverProfileStatus {
   if (driver.status === "deleted") return "deleted";
