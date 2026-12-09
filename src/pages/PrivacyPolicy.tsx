@@ -72,13 +72,15 @@ export default function PrivacyPolicy() {
         </p>
         <p>
           During erasure, activity logs are anonymised in place rather than deleted: the email address
-          is replaced with a placeholder, and the IP address, user agent, and user ID are removed. GDPR
-          request and event records are kept as compliance audit evidence and are not purged.
+          is swapped to a placeholder, the IP address and user agent are wiped, and the user ID is
+          nulled. GDPR request and event records are kept as compliance audit evidence and grow during
+          erasure as new audit rows are appended. One audit link row still holds the original requester
+          email and subject user ID, with no automatic purge window coded.
         </p>
         <p>
-          Supabase platform logs (authentication, API, storage, and edge function logs) and database
-          backups are outside the app&apos;s direct control and roll off automatically under
-          Supabase&apos;s own retention windows (90 days for database backups).
+          Platform logs outside Postgres (authentication, API, storage, and edge function logs) cannot
+          be touched by the erasure function and expire on Supabase&apos;s own retention schedule.
+          Database backups roll off after 90 days, as noted in the erasure confirmation email.
         </p>
       </section>
 
