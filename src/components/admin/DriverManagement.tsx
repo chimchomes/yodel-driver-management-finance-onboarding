@@ -30,7 +30,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Loader2, Edit, Eye, Truck, ExternalLink } from "lucide-react";
+import { Loader2, Edit, Eye, Truck, ExternalLink, Search, X } from "lucide-react";
 import { format } from "date-fns";
 import { CreateDriverAccountDialog } from "@/components/admin/CreateDriverAccountDialog";
 import {
@@ -76,6 +76,7 @@ export default function DriverManagement({ onDriversChanged }: { onDriversChange
   const { toast } = useToast();
   const navigate = useNavigate();
   const [drivers, setDrivers] = useState<DriverProfile[]>([]);
+  const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | DriverProfileStatus>("all");
   const [loading, setLoading] = useState(true);
   const [selectedDriver, setSelectedDriver] = useState<DriverProfile | null>(null);
@@ -485,8 +486,18 @@ export default function DriverManagement({ onDriversChanged }: { onDriversChange
     );
   }
 
-  const filteredDrivers =
-    statusFilter === "all" ? drivers : drivers.filter((d) => d.status === statusFilter);
+  const filteredDrivers = drivers.filter((d) => {
+    if (statusFilter !== "all" && d.status !== statusFilter) return false;
+    if (searchQuery.trim()) {
+      const q = searchQuery.toLowerCase();
+      const fullName = [d.first_name, d.surname].filter(Boolean).join(" ").toLowerCase();
+      const nameMatch = (d.name || "").toLowerCase().includes(q) || fullName.includes(q);
+      const emailMatch = (d.email || "").toLowerCase().includes(q);
+      const opMatch = (d.operator_id || "").toLowerCase().includes(q);
+      if (!nameMatch && !emailMatch && !opMatch) return false;
+    }
+    return true;
+  });
   const isSelectedDeleted = selectedDriver?.status === "deleted";
 
   return (
@@ -502,20 +513,6 @@ export default function DriverManagement({ onDriversChanged }: { onDriversChange
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Select
-            value={statusFilter}
-            onValueChange={(v) => setStatusFilter(v as "all" | DriverProfileStatus)}
-          >
-            <SelectTrigger className="w-[150px]">
-              <SelectValue placeholder="Filter status" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All statuses</SelectItem>
-              <SelectItem value="active">Active</SelectItem>
-              <SelectItem value="inactive">Inactive</SelectItem>
-              <SelectItem value="deleted">Deleted</SelectItem>
-            </SelectContent>
-          </Select>
           <CreateDriverAccountDialog
             onSuccess={() => {
               loadDrivers();
@@ -526,6 +523,42 @@ export default function DriverManagement({ onDriversChanged }: { onDriversChange
       </div>
       <Card>
         <CardContent className="pt-6">
+          {/* Filter Controls (matching StaffManagement) */}
+          <div className="flex flex-col sm:flex-row gap-4 mb-4">
+            <div className="flex-1 relative">
+              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+              <Input
+                placeholder="Search by name, email, or operator ID..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="pl-10"
+              />
+              {searchQuery && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="absolute right-1 top-1/2 transform -translate-y-1/2 h-6 w-6 p-0"
+                  onClick={() => setSearchQuery("")}
+                >
+                  <X className="h-4 w-4" />
+                </Button>
+              )}
+            </div>
+            <Select
+              value={statusFilter}
+              onValueChange={(v) => setStatusFilter(v as "all" | DriverProfileStatus)}
+            >
+              <SelectTrigger className="w-full sm:w-[180px]">
+                <SelectValue placeholder="Filter by status" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Status</SelectItem>
+                <SelectItem value="active">Active</SelectItem>
+                <SelectItem value="inactive">Inactive</SelectItem>
+                <SelectItem value="deleted">Deleted</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
           <Table>
             <TableHeader>
               <TableRow>
