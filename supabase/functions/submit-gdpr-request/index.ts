@@ -90,6 +90,7 @@ serve(async (req) => {
     const { data: driverProfile } = await supabaseAdmin
       .from("driver_profiles")
       .select("user_id")
+      .eq("tenant_id", tenantId)
       .ilike("email", email)
       .limit(1)
       .maybeSingle();
@@ -99,6 +100,7 @@ serve(async (req) => {
       const { data: staffProfile } = await supabaseAdmin
         .from("staff_profiles")
         .select("user_id")
+        .eq("tenant_id", tenantId)
         .ilike("email", email)
         .limit(1)
         .maybeSingle();

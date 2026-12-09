@@ -15,6 +15,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import {
+  buildRectificationReportPdfBase64,
+  labelForField,
+  type RectificationChange,
+} from "@/lib/gdprRectificationReport";
 
 const REQUEST_TYPES = [
   { id: "lawful_basis", label: "Lawful basis / transparency" },
@@ -34,6 +39,24 @@ interface TenantOption {
   company_name: string;
 }
 
+type ProfileFields = Record<string, string>;
+
+const DEFAULT_EDITABLE = [
+  "first_name",
+  "surname",
+  "email",
+  "contact_phone",
+  "address_line_1",
+  "address_line_2",
+  "address_line_3",
+  "postcode",
+  "emergency_contact_name",
+  "emergency_contact_phone",
+  "national_insurance",
+  "passport_number",
+  "license_number",
+];
+
 export default function DataRequest() {
   const { toast } = useToast();
   const [tenants, setTenants] = useState<TenantOption[]>([]);
@@ -45,6 +68,13 @@ export default function DataRequest() {
   );
   const [isLoading, setIsLoading] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [rectificationStep, setRectificationStep] = useState<"form" | "edit">("form");
+  const [profileId, setProfileId] = useState<string | null>(null);
+  const [profileUserId, setProfileUserId] = useState<string | null>(null);
+  const [companyName, setCompanyName] = useState("");
+  const [originalFields, setOriginalFields] = useState<ProfileFields>({});
+  const [editFields, setEditFields] = useState<ProfileFields>({});
+  const [editableFieldKeys, setEditableFieldKeys] = useState<string[]>(DEFAULT_EDITABLE);
 
   useEffect(() => {
     void (async () => {
@@ -62,8 +92,10 @@ export default function DataRequest() {
   };
 
   const selectedTypes = REQUEST_TYPES.filter((t) => selected[t.id]).map((t) => t.id);
+  const wantsRectification = selected.rectification;
+  const otherTypes = selectedTypes.filter((t) => t !== "rectification");
 
-  const submitRequests = async () => {
+  const beginOrSubmit = async () => {
     if (!tenantId || !email.trim() || selectedTypes.length === 0) {
       toast({
         title: "Missing details",
@@ -74,26 +106,167 @@ export default function DataRequest() {
     }
     setIsLoading(true);
     try {
-      const { data, error } = await supabase.functions.invoke("submit-gdpr-request", {
-        body: {
-          tenantId,
-          email: email.trim().toLowerCase(),
-          notes: notes.trim() || null,
-          requestTypes: selectedTypes,
-        },
-      });
-      if (error) throw error;
-      if (data?.error) throw new Error(data.error);
+      if (otherTypes.length > 0) {
+        const { data, error } = await supabase.functions.invoke("submit-gdpr-request", {
+          body: {
+            tenantId,
+            email: email.trim().toLowerCase(),
+            notes: notes.trim() || null,
+            requestTypes: otherTypes,
+          },
+        });
+        if (error) throw error;
+        if (data?.error) throw new Error(data.error);
+      }
+
+      if (wantsRectification) {
+        const { data, error } = await supabase.functions.invoke("lookup-gdpr-profile", {
+          body: {
+            tenantId,
+            email: email.trim().toLowerCase(),
+          },
+        });
+        if (error) throw error;
+        if (data?.error) throw new Error(data.error);
+
+        const fields = (data.fields as ProfileFields) || {};
+        setProfileId(String(data.profileId));
+        setProfileUserId(data.userId ? String(data.userId) : null);
+        setCompanyName(String(data.companyName || ""));
+        setOriginalFields(fields);
+        setEditFields({ ...fields });
+        setEditableFieldKeys(
+          Array.isArray(data.editableFields) && data.editableFields.length
+            ? data.editableFields.map(String)
+            : DEFAULT_EDITABLE,
+        );
+        setRectificationStep("edit");
+        toast({
+          title: "Profile loaded",
+          description: "Review the details we hold and correct anything that is wrong.",
+        });
+        return;
+      }
 
       setSubmitted(true);
       toast({
         title: "Request submitted",
-        description: `${selectedTypes.length} request(s) recorded.`,
+        description: `${otherTypes.length} request(s) recorded.`,
       });
     } catch (err: unknown) {
       toast({
         title: "Submit failed",
-        description: err instanceof Error ? err.message : "Could not create request",
+        description: err instanceof Error ? err.message : "Could not continue",
+        variant: "destructive",
+      });
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const saveRectification = async () => {
+    if (!profileId || !tenantId) return;
+    setIsLoading(true);
+    try {
+      const changes: RectificationChange[] = editableFieldKeys
+        .filter((key) => (originalFields[key] || "") !== (editFields[key] || ""))
+        .map((field) => ({
+          field,
+          label: labelForField(field),
+          before: originalFields[field] || "",
+          after: editFields[field] || "",
+        }));
+
+      if (changes.length === 0) {
+        toast({
+          title: "No changes",
+          description: "Edit at least one field before saving.",
+          variant: "destructive",
+        });
+        return;
+      }
+
+      const subjectName =
+        [editFields.first_name, editFields.surname].filter(Boolean).join(" ").trim() || null;
+
+      const corrections: Record<string, string> = {};
+      for (const key of editableFieldKeys) {
+        corrections[key] = editFields[key] ?? "";
+      }
+
+      // Apply corrections first so the confirmation PDF can include the real request number.
+      const { data: applied, error: applyError } = await supabase.functions.invoke(
+        "submit-gdpr-rectification",
+        {
+          body: {
+            tenantId,
+            email: email.trim().toLowerCase(),
+            notes: notes.trim() || null,
+            profileId,
+            corrections,
+            deferEmail: true,
+          },
+        },
+      );
+      if (applyError) throw applyError;
+      if (applied?.error) throw new Error(applied.error);
+
+      const requestId = String(applied.requestId);
+      const pdfBase64 = buildRectificationReportPdfBase64({
+        requestId,
+        requesterEmail: email.trim().toLowerCase(),
+        companyName: companyName || String(applied.companyName || tenantId),
+        subjectName,
+        subjectUserId: profileUserId,
+        additionalText: notes.trim() || null,
+        generatedAt: new Date().toISOString(),
+        changes,
+      });
+
+      const html = [
+        "Hello,",
+        "",
+        "Your rectification / correct my data request has been fulfilled.",
+        "",
+        `Request number: ${requestId}`,
+        `Request type: Rectification / correct my data`,
+        `Request details: ${notes.trim() || "None provided"}`,
+        "",
+        'The attached PDF is marked "REQUEST FULFILLED" and lists the before-and-after values for each corrected field.',
+        "",
+        "If you did not make this request, contact your company administrator.",
+      ]
+        .map((line) => (line.trim() ? `<p>${line.replace(/</g, "&lt;")}</p>` : "<br/>"))
+        .join("");
+
+      const { data: emailed, error: emailError } = await supabase.functions.invoke(
+        "submit-gdpr-rectification",
+        {
+          body: {
+            tenantId,
+            email: email.trim().toLowerCase(),
+            requestId,
+            pdfBase64,
+            pdfFilename: `rectification-confirmation-${requestId.slice(0, 8)}.pdf`,
+            emailSubject: `Your rectification request (${requestId}) — fulfilled`,
+            emailHtml: html,
+            sendEmailOnly: true,
+          },
+        },
+      );
+      if (emailError) throw emailError;
+      if (emailed?.error) throw new Error(emailed.error);
+
+      setSubmitted(true);
+      setRectificationStep("form");
+      toast({
+        title: "Corrections saved",
+        description: "Your profile was updated and a confirmation email was sent.",
+      });
+    } catch (err: unknown) {
+      toast({
+        title: "Save failed",
+        description: err instanceof Error ? err.message : "Could not apply corrections",
         variant: "destructive",
       });
     } finally {
@@ -107,7 +280,9 @@ export default function DataRequest() {
         <CardHeader className="space-y-1 px-4 sm:px-6">
           <CardTitle className="break-words text-xl sm:text-2xl">Data request</CardTitle>
           <CardDescription className="break-words">
-            Exercise your GDPR rights for data held by a company on this platform. Tick every right that applies.
+            {rectificationStep === "edit"
+              ? "Review the driver profile we hold and correct anything that is wrong."
+              : "Exercise your GDPR rights for data held by a company on this platform. Tick every right that applies."}
           </CardDescription>
         </CardHeader>
         <CardContent className="min-w-0 space-y-6 px-4 sm:px-6">
@@ -118,6 +293,53 @@ export default function DataRequest() {
                 <Link to="/login">Back to login</Link>
               </Button>
             </div>
+          ) : rectificationStep === "edit" ? (
+            <>
+              <p className="text-sm text-muted-foreground">
+                Company: {companyName || "—"} · Email: {email}
+                {originalFields && Object.keys(originalFields).length > 0
+                  ? " · Inactive and active drivers both see the same held data."
+                  : ""}
+              </p>
+              <div className="space-y-3">
+                {editableFieldKeys.map((key) => (
+                  <div key={key} className="min-w-0 space-y-1">
+                    <Label htmlFor={`rectify-${key}`}>{labelForField(key)}</Label>
+                    <Input
+                      id={`rectify-${key}`}
+                      className="w-full min-w-0"
+                      value={editFields[key] ?? ""}
+                      onChange={(e) =>
+                        setEditFields((prev) => ({ ...prev, [key]: e.target.value }))
+                      }
+                      disabled={isLoading}
+                    />
+                  </div>
+                ))}
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="rectify-notes">Additional notes</Label>
+                <Textarea
+                  id="rectify-notes"
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  placeholder="Optional context for the administrator"
+                  disabled={isLoading}
+                />
+              </div>
+              <Button type="button" className="w-full" disabled={isLoading} onClick={() => void saveRectification()}>
+                {isLoading ? "Saving…" : "Save corrections & send confirmation"}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                className="w-full"
+                disabled={isLoading}
+                onClick={() => setRectificationStep("form")}
+              >
+                Back
+              </Button>
+            </>
           ) : (
             <>
               <div className="space-y-3">
@@ -170,8 +392,12 @@ export default function DataRequest() {
                 />
               </div>
 
-              <Button type="button" className="w-full" disabled={isLoading} onClick={submitRequests}>
-                {isLoading ? "Submitting…" : "Submit data request"}
+              <Button type="button" className="w-full" disabled={isLoading} onClick={() => void beginOrSubmit()}>
+                {isLoading
+                  ? "Working…"
+                  : wantsRectification
+                    ? "Continue to correct my data"
+                    : "Submit data request"}
               </Button>
 
               <p className="text-center text-xs text-muted-foreground">
