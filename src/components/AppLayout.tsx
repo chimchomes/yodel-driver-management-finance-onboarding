@@ -23,6 +23,7 @@ const AppLayout = ({ children }: AppLayoutProps) => {
     "/forgot-password",
     "/reset-password",
     "/data-request",
+    "/data-request/form",
     "/privacy-policy",
     "/terms-of-service",
     "/cookie-policy",

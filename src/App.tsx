@@ -37,6 +37,7 @@ import MasterAdminDashboard from "./pages/masteradmin/MasterAdminDashboard";
 import TenantList from "./pages/masteradmin/TenantList";
 import CreateTenant from "./pages/masteradmin/CreateTenant";
 import TenantDetail from "./pages/masteradmin/TenantDetail";
+import DataRequestGate from "./pages/DataRequestGate";
 import DataRequest from "./pages/DataRequest";
 import DataRequestsAdmin from "./pages/DataRequestsAdmin";
 import PrivacyPolicy from "./pages/PrivacyPolicy";
@@ -65,7 +66,8 @@ const App = () => (
             <Route path="/privacy-policy" element={<PrivacyPolicy />} />
             <Route path="/terms-of-service" element={<TermsOfService />} />
             <Route path="/cookie-policy" element={<CookiePolicy />} />
-            <Route path="/data-request" element={<DataRequest />} />
+            <Route path="/data-request" element={<DataRequestGate />} />
+            <Route path="/data-request/form" element={<DataRequest />} />
             <Route path="/data-requests" element={<DataRequestsAdmin />} />
             <Route path="/dashboard" element={<Dashboard />} />
             <Route path="/my-incidents" element={<DriverIncidents />} />

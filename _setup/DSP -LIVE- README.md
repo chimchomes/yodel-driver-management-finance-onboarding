@@ -36,19 +36,20 @@ Database setup
 		7) supabase\functions\upsert-onboarding-session\index.ts
 
 	GDPR functions:
-		8) supabase\functions\submit-gdpr-request\index.ts
-		9) supabase\functions\fulfill-gdpr-request\index.ts
-		10) supabase\functions\lookup-gdpr-profile\index.ts
-		11) supabase\functions\submit-gdpr-rectification\index.ts
-		12) supabase\functions\submit-gdpr-erasure\index.ts
-		13) supabase\functions\execute-gdpr-erasure\index.ts
-		14) supabase\functions\send-gdpr-lawful-basis-report\index.ts
-		15) supabase\functions\send-gdpr-access-package\index.ts
-		16) supabase\functions\send-gdpr-restriction-response\index.ts
-		17) supabase\functions\send-gdpr-portability-export\index.ts
-		18) supabase\functions\send-gdpr-objection-response\index.ts
-		19) supabase\functions\send-gdpr-breach-response\index.ts
-		20) supabase\functions\send-gdpr-completion-email\index.ts
+		8) supabase\functions\gdpr-request-access-link\index.ts
+		9) supabase\functions\submit-gdpr-request\index.ts
+		10) supabase\functions\fulfill-gdpr-request\index.ts
+		11) supabase\functions\lookup-gdpr-profile\index.ts
+		12) supabase\functions\submit-gdpr-rectification\index.ts
+		13) supabase\functions\submit-gdpr-erasure\index.ts
+		14) supabase\functions\execute-gdpr-erasure\index.ts
+		15) supabase\functions\send-gdpr-lawful-basis-report\index.ts
+		16) supabase\functions\send-gdpr-access-package\index.ts
+		17) supabase\functions\send-gdpr-restriction-response\index.ts
+		18) supabase\functions\send-gdpr-portability-export\index.ts
+		19) supabase\functions\send-gdpr-objection-response\index.ts
+		20) supabase\functions\send-gdpr-breach-response\index.ts
+		21) supabase\functions\send-gdpr-completion-email\index.ts
 
 4) Add Supabase secrets
 	1) SUPABASE_ANON_KEY
@@ -111,3 +112,15 @@ you're now able to create a tenant with an admin
 that admin can create the rest of the staff. 
 user Onboarding is ready
 Invoice Upload is ready
+
+10) GDPR Data Request Access Gate
+	1) Public entry page: https://YOUR-URL.com/data-request (src\pages\DataRequestGate.tsx)
+		- User picks their company and enters their email.
+		- Calls supabase\functions\gdpr-request-access-link\index.ts (mode: "request").
+		- Checks driver_profiles for that company and email (NOT auth.users).
+		- If no match: shows "We don't have this email on file for the selected company." and sends nothing.
+		- If match: emails a signed 30-minute link via Brevo (BREVO_API_KEY / BREVO_FROM_EMAIL) pointing to https://YOUR-URL.com/data-request/form?token=...
+	2) Tokenized form page: https://YOUR-URL.com/data-request/form (src\pages\DataRequest.tsx)
+		- Verifies the signed token via gdpr-request-access-link (mode: "verify") before rendering the form.
+		- Direct visits without a valid token are redirected back to /data-request.
+		- Once opened with a valid link, company and email are locked to the verified driver and the rest of the GDPR request flow works as normal.

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
@@ -124,6 +124,10 @@ function ErasureWarningBanner() {
 
 export default function DataRequest() {
   const { toast } = useToast();
+  const [searchParams] = useSearchParams();
+  const accessToken = searchParams.get("token")?.trim() || "";
+  const [tokenStatus, setTokenStatus] = useState<"checking" | "valid" | "invalid">("checking");
+  const [tokenError, setTokenError] = useState<string | null>(null);
   const [tenants, setTenants] = useState<TenantOption[]>([]);
   const [tenantId, setTenantId] = useState("");
   const [email, setEmail] = useState("");
@@ -145,14 +149,35 @@ export default function DataRequest() {
 
   useEffect(() => {
     void (async () => {
-      const { data, error } = await supabase.functions.invoke("list-active-tenants", { body: {} });
-      if (error) {
-        toast({ title: "Could not load companies", description: error.message, variant: "destructive" });
+      if (!accessToken) {
+        setTokenStatus("invalid");
+        setTokenError("A verified email link is required to open the Data Request form.");
         return;
       }
-      setTenants((data?.tenants as TenantOption[]) || []);
+      setTokenStatus("checking");
+      const { data, error } = await supabase.functions.invoke("gdpr-request-access-link", {
+        body: { mode: "verify", token: accessToken },
+      });
+      if (error || !data?.ok) {
+        setTokenStatus("invalid");
+        setTokenError(
+          data?.error ||
+            error?.message ||
+            "This access link is invalid or has expired. Please request a new link.",
+        );
+        return;
+      }
+
+      const verifiedTenantId = String(data.tenantId);
+      const verifiedCompanyName = String(data.companyName || "");
+      const verifiedEmail = String(data.email || "");
+      setTenantId(verifiedTenantId);
+      setCompanyName(verifiedCompanyName);
+      setEmail(verifiedEmail);
+      setTenants([{ id: verifiedTenantId, company_name: verifiedCompanyName }]);
+      setTokenStatus("valid");
     })();
-  }, [toast]);
+  }, [accessToken]);
 
   const toggleType = (id: RequestTypeId, checked: boolean) => {
     setSelected((prev) => ({ ...prev, [id]: checked }));
@@ -426,6 +451,38 @@ export default function DataRequest() {
     }
   };
 
+  if (tokenStatus !== "valid") {
+    return (
+      <div className="min-h-screen min-w-0 w-full max-w-[100vw] overflow-x-hidden bg-background px-4 py-8 sm:py-10">
+        <Card className="mx-auto w-full max-w-xl min-w-0">
+          <CardHeader className="space-y-1 px-4 sm:px-6">
+            <CardTitle className="break-words text-xl sm:text-2xl">Data request</CardTitle>
+            <CardDescription className="break-words">
+              {tokenStatus === "checking"
+                ? "Verifying your secure access link…"
+                : "Access link required"}
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="min-w-0 space-y-4 px-4 sm:px-6 text-sm">
+            {tokenStatus === "checking" ? (
+              <p className="text-muted-foreground">Please wait a moment.</p>
+            ) : (
+              <>
+                <p className="text-muted-foreground">
+                  {tokenError ||
+                    "This access link is invalid or has expired. Request a new link using your company and email."}
+                </p>
+                <Button asChild className="w-full sm:w-auto">
+                  <Link to="/data-request">Request a new link</Link>
+                </Button>
+              </>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen min-w-0 w-full max-w-[100vw] overflow-x-hidden bg-background px-4 py-8 sm:py-10">
       <Card className="mx-auto w-full max-w-xl min-w-0">
@@ -623,7 +680,7 @@ export default function DataRequest() {
 
               <div className="space-y-2">
                 <Label>Company</Label>
-                <Select value={tenantId} onValueChange={setTenantId}>
+                <Select value={tenantId} onValueChange={setTenantId} disabled>
                   <SelectTrigger>
                     <SelectValue placeholder="Select company" />
                   </SelectTrigger>
@@ -643,7 +700,8 @@ export default function DataRequest() {
                   id="email"
                   type="email"
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  readOnly
+                  disabled
                 />
               </div>
 
