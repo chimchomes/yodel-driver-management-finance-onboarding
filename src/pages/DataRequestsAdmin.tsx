@@ -35,6 +35,11 @@ import {
   buildLawfulBasisReportPdfBase64,
   type LawfulBasisReport,
 } from "@/lib/gdprLawfulBasisReport";
+import {
+  buildAccessPackage,
+  buildAccessPackagePdfBase64,
+  type AccessPackage,
+} from "@/lib/gdprAccessPackage";
 
 type GdprRequest = {
   id: string;
@@ -80,6 +85,11 @@ export default function DataRequestsAdmin() {
   const [lawfulSubject, setLawfulSubject] = useState("");
   const [lawfulBody, setLawfulBody] = useState("");
   const [lawfulSending, setLawfulSending] = useState(false);
+  const [accessDialogOpen, setAccessDialogOpen] = useState(false);
+  const [accessPackage, setAccessPackage] = useState<AccessPackage | null>(null);
+  const [accessSubject, setAccessSubject] = useState("");
+  const [accessBody, setAccessBody] = useState("");
+  const [accessSending, setAccessSending] = useState(false);
 
   const load = useCallback(async () => {
     if (!tenant?.id) return;
@@ -361,6 +371,95 @@ export default function DataRequestsAdmin() {
     }
   };
 
+  const openAccessPackage = async () => {
+    if (!selected || !tenant || selected.request_type !== "access") return;
+    setLoading(true);
+    try {
+      const pkg = await buildAccessPackage(supabase, {
+        requestId: selected.id,
+        requestType: selected.request_type,
+        requesterEmail: selected.email,
+        additionalText: selected.additional_text,
+        subjectUserId: selected.user_id,
+        companyName: tenant.company_name || tenant.id,
+      });
+      setAccessPackage(pkg);
+      setAccessSubject(`Your access / copy of my data request (${selected.id}) — fulfilled`);
+      setAccessBody(
+        [
+          "Hello,",
+          "",
+          "Your access / copy of my data request has been fulfilled.",
+          "",
+          `Request number: ${selected.id}`,
+          `Request type: Access / copy of my data`,
+          `Request details: ${selected.additional_text || "None provided"}`,
+          "",
+          'The attached PDF is marked "REQUEST FULFILLED" and contains a copy of the personal data held for you.',
+          "",
+          "If you did not make this request, contact your company administrator.",
+        ].join("\n"),
+      );
+      setAccessDialogOpen(true);
+    } catch (err: unknown) {
+      toast({
+        title: "Package failed",
+        description: err instanceof Error ? err.message : "Could not build data package",
+        variant: "destructive",
+      });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const sendAccessPackage = async () => {
+    if (!selected || !accessPackage) return;
+    setAccessSending(true);
+    try {
+      // PDF generated in memory at send time only — never uploaded to storage.
+      const pdfBase64 = buildAccessPackagePdfBase64(accessPackage);
+      const html = accessBody
+        .split("\n")
+        .map((line) => (line.trim() ? `<p>${line.replace(/</g, "&lt;")}</p>` : "<br/>"))
+        .join("");
+
+      const { data, error } = await supabase.functions.invoke("send-gdpr-access-package", {
+        body: {
+          requestId: selected.id,
+          pdfBase64,
+          pdfFilename: `access-data-package-${selected.id.slice(0, 8)}.pdf`,
+          emailSubject: accessSubject,
+          emailHtml: html,
+        },
+      });
+      if (error) throw error;
+      if (data?.error) throw new Error(data.error);
+
+      toast({ title: "Package emailed", description: `Sent to ${selected.email} and marked fulfilled.` });
+      setAccessDialogOpen(false);
+      setAccessPackage(null);
+      await load();
+      const refreshed = (
+        await supabase.from("gdpr_requests").select("*").eq("id", selected.id).maybeSingle()
+      ).data;
+      setSelected((refreshed as GdprRequest) || null);
+      const { data: eventRows } = await supabase
+        .from("gdpr_request_events")
+        .select("*")
+        .eq("request_id", selected.id)
+        .order("created_at", { ascending: true });
+      setEvents((eventRows as EvidenceEvent[]) || []);
+    } catch (err: unknown) {
+      toast({
+        title: "Send failed",
+        description: err instanceof Error ? err.message : "Check BREVO_API_KEY and deploy send-gdpr-access-package",
+        variant: "destructive",
+      });
+    } finally {
+      setAccessSending(false);
+    }
+  };
+
   return (
     <AuthGuard allowedRoles={["admin"]}>
       <div className="mx-auto w-full max-w-6xl min-w-0 space-y-6 overflow-x-hidden p-4 md:p-6">
@@ -430,7 +529,33 @@ export default function DataRequestsAdmin() {
               </CardDescription>
             </CardHeader>
             <CardContent className="min-w-0 space-y-4">
-              {(selected.request_type === "access" || selected.request_type === "portability") && (
+              {selected.request_type === "access" && (
+                <div className="space-y-2">
+                  <p className="break-words text-sm text-muted-foreground">
+                    Build a copy of this person&apos;s personal data, preview the reply (email is taken from the
+                    request), then send. The PDF is built at send time only and is not stored.
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      className="w-full sm:w-auto"
+                      disabled={loading || selected.status === "fulfilled"}
+                      onClick={() => void openAccessPackage()}
+                    >
+                      Build data package
+                    </Button>
+                    <Button
+                      className="w-full sm:w-auto"
+                      variant="outline"
+                      disabled={loading}
+                      onClick={() => invokeFulfill("export")}
+                    >
+                      Download JSON export
+                    </Button>
+                  </div>
+                </div>
+              )}
+
+              {selected.request_type === "portability" && (
                 <Button className="w-full sm:w-auto" disabled={loading} onClick={() => invokeFulfill("export")}>
                   Download export file
                 </Button>
@@ -652,6 +777,77 @@ export default function DataRequestsAdmin() {
               </Button>
               <Button disabled={lawfulSending || !lawfulReport} onClick={() => void sendLawfulBasisReport()}>
                 {lawfulSending ? "Sending…" : "Send report & mark fulfilled"}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+        <Dialog open={accessDialogOpen} onOpenChange={setAccessDialogOpen}>
+          <DialogContent className="max-h-[90vh] w-[min(100vw-1.5rem,42rem)] max-w-2xl overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle>Access / copy of my data</DialogTitle>
+              <DialogDescription>
+                Review the personal data package, then send the fulfilled PDF to the requester. Nothing is stored.
+              </DialogDescription>
+            </DialogHeader>
+
+            {accessPackage && (
+              <div className="space-y-4">
+                <div className="w-full max-w-full overflow-x-auto rounded-md border">
+                  <Table className="min-w-[28rem]">
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Section</TableHead>
+                        <TableHead>Table</TableHead>
+                        <TableHead>Rows</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {accessPackage.sections.map((s) => (
+                        <TableRow key={`${s.schemaTable}-${s.title}`}>
+                          <TableCell className="text-xs font-medium">{s.title}</TableCell>
+                          <TableCell className="text-xs text-muted-foreground">{s.schemaTable}</TableCell>
+                          <TableCell className="text-xs">{s.rowCount}</TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+
+                <div className="space-y-1">
+                  <Label htmlFor="access-to">To (from request)</Label>
+                  <Input id="access-to" readOnly value={selected?.email || ""} />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="access-subject">Subject</Label>
+                  <Input
+                    id="access-subject"
+                    value={accessSubject}
+                    onChange={(e) => setAccessSubject(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="access-body">Email body (includes request number and details)</Label>
+                  <Textarea
+                    id="access-body"
+                    className="min-h-[10rem]"
+                    value={accessBody}
+                    onChange={(e) => setAccessBody(e.target.value)}
+                  />
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  On send: PDF is generated in memory (marked REQUEST FULFILLED), attached to this email,
+                  request status becomes <code>fulfilled</code>, and the phase log records who sent it and when.
+                </p>
+              </div>
+            )}
+
+            <DialogFooter className="gap-2 sm:gap-0">
+              <Button variant="outline" disabled={accessSending} onClick={() => setAccessDialogOpen(false)}>
+                Cancel
+              </Button>
+              <Button disabled={accessSending || !accessPackage} onClick={() => void sendAccessPackage()}>
+                {accessSending ? "Sending…" : "Send package & mark fulfilled"}
               </Button>
             </DialogFooter>
           </DialogContent>

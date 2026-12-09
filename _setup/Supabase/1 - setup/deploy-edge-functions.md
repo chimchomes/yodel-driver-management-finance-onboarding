@@ -25,6 +25,7 @@ The functions to deploy already live in `supabase/functions/`. Each deployed fun
 - `upsert-onboarding-session`
 - `send-gdpr-completion-email`
 - `send-gdpr-lawful-basis-report` (requires Edge Function secret `BREVO_API_KEY`)
+- `send-gdpr-access-package` (requires Edge Function secret `BREVO_API_KEY`)
 - `fulfill-gdpr-request`
 
 `supabase/functions/_shared` is shared code used by those functions. It is not a function entrypoint and is not deployed as its own function.
@@ -147,7 +148,7 @@ Fix the secret or the function code, then use **Re-run jobs** on that workflow r
 
 ## 7. Function secrets stay in Supabase
 
-Set these secrets in the Supabase dashboard under Edge Function secrets. Name the project URL `SUPABASE_URL`, the service role key `SUPABASE_SERVICE_ROLE_KEY`, and the anon key `SUPABASE_ANON_KEY`. For GDPR lawful-basis report emails set `BREVO_API_KEY` (and optionally `BREVO_FROM_EMAIL` for a verified sender address).
+Set these secrets in the Supabase dashboard under Edge Function secrets. Name the project URL `SUPABASE_URL`, the service role key `SUPABASE_SERVICE_ROLE_KEY`, and the anon key `SUPABASE_ANON_KEY`. For GDPR lawful-basis and access-package emails set `BREVO_API_KEY` (and optionally `BREVO_FROM_EMAIL` for a verified sender address).
 
 Set them once at the project level. Core secrets are shared by every Edge Function. They are not set per function.
 
