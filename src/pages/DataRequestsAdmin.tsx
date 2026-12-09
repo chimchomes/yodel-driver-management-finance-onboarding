@@ -45,6 +45,12 @@ import {
   buildErasureReportPdfBase64,
   type ErasurePreflight,
 } from "@/lib/gdprErasureReport";
+import {
+  buildPortabilityJsonBase64,
+  buildPortabilityPackage,
+  buildPortabilityReportPdfBase64,
+  type PortabilityPackage,
+} from "@/lib/gdprPortabilityReport";
 
 type GdprRequest = {
   id: string;
@@ -106,6 +112,11 @@ export default function DataRequestsAdmin() {
   const [restrictionSubject, setRestrictionSubject] = useState("");
   const [restrictionBody, setRestrictionBody] = useState("");
   const [restrictionSending, setRestrictionSending] = useState(false);
+  const [portabilityDialogOpen, setPortabilityDialogOpen] = useState(false);
+  const [portabilityPackage, setPortabilityPackage] = useState<PortabilityPackage | null>(null);
+  const [portabilitySubject, setPortabilitySubject] = useState("");
+  const [portabilityBody, setPortabilityBody] = useState("");
+  const [portabilitySending, setPortabilitySending] = useState(false);
 
   const load = useCallback(async () => {
     if (!tenant?.id) return;
@@ -660,6 +671,104 @@ export default function DataRequestsAdmin() {
     }
   };
 
+  const openPortabilityExport = async () => {
+    if (!selected || !tenant || selected.request_type !== "portability") return;
+    setLoading(true);
+    try {
+      const pkg = await buildPortabilityPackage(supabase, {
+        requestId: selected.id,
+        requesterEmail: selected.email,
+        subjectUserId: selected.user_id,
+        tenantId: tenant.id,
+        companyName: tenant.company_name || tenant.id,
+      });
+      setPortabilityPackage(pkg);
+      setPortabilitySubject(`Your Data Portability export (${selected.id}) — fulfilled`);
+      setPortabilityBody(
+        [
+          "Hello,",
+          "",
+          `Your GDPR Data Portability request (${selected.id}) has been fulfilled.`,
+          "",
+          "Attached to this email are two files containing the personal data you directly provided to us (profile fields, uploaded document metadata, onboarding form responses, and messages you authored):",
+          "1. A structured PDF summary marked REQUEST FULFILLED.",
+          "2. A clean, machine-readable JSON file suitable for transferring to another data controller.",
+          "",
+          "System alerts, payslips, invoices, analytics, derived data, and internal admin notes are excluded from portability exports.",
+          "",
+          "Kind regards,",
+          tenant.company_name || "Your company administrator",
+        ].join("\n"),
+      );
+      setPortabilityDialogOpen(true);
+    } catch (err: unknown) {
+      toast({
+        title: "Could not build portability export",
+        description: err instanceof Error ? err.message : "Error",
+        variant: "destructive",
+      });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const sendPortabilityExport = async () => {
+    if (!selected || !portabilityPackage) return;
+    setPortabilitySending(true);
+    try {
+      const pdfBase64 = buildPortabilityReportPdfBase64(portabilityPackage);
+      const jsonBase64 = buildPortabilityJsonBase64(portabilityPackage);
+      const html = portabilityBody
+        .split("\n")
+        .map((line) => (line.trim() ? `<p>${line.replace(/</g, "&lt;")}</p>` : "<br/>"))
+        .join("");
+
+      const shortId = selected.id.slice(0, 8);
+      const { data, error } = await supabase.functions.invoke("send-gdpr-portability-export", {
+        body: {
+          requestId: selected.id,
+          pdfBase64,
+          jsonBase64,
+          pdfFilename: `portability-export-${shortId}.pdf`,
+          jsonFilename: `portability-export-${shortId}.json`,
+          emailSubject: portabilitySubject,
+          emailHtml: html,
+        },
+      });
+      if (error) throw error;
+      if (data?.error) throw new Error(data.error);
+
+      toast({
+        title: "Portability export sent",
+        description: `Sent structured PDF + JSON to ${selected.email} and marked fulfilled.`,
+      });
+      setPortabilityDialogOpen(false);
+      setPortabilityPackage(null);
+      await load();
+      const refreshed = (
+        await supabase.from("gdpr_requests").select("*").eq("id", selected.id).maybeSingle()
+      ).data;
+      setSelected((refreshed as GdprRequest) || null);
+      const { data: eventRows } = await supabase
+        .from("gdpr_request_events")
+        .select("*")
+        .eq("request_id", selected.id)
+        .order("created_at", { ascending: true });
+      setEvents((eventRows as EvidenceEvent[]) || []);
+    } catch (err: unknown) {
+      toast({
+        title: "Send failed",
+        description:
+          err instanceof Error
+            ? err.message
+            : "Check BREVO_API_KEY and deploy send-gdpr-portability-export",
+        variant: "destructive",
+      });
+    } finally {
+      setPortabilitySending(false);
+    }
+  };
+
   return (
     <AuthGuard allowedRoles={["admin"]}>
       <div className="mx-auto w-full max-w-6xl min-w-0 space-y-6 overflow-x-hidden p-4 md:p-6">
@@ -756,9 +865,31 @@ export default function DataRequestsAdmin() {
               )}
 
               {selected.request_type === "portability" && (
-                <Button className="w-full sm:w-auto" disabled={loading} onClick={() => invokeFulfill("export")}>
-                  Download export file
-                </Button>
+                <div className="space-y-2">
+                  <p className="break-words text-sm text-muted-foreground">
+                    Build a GDPR Article 20 portability export containing only data personally
+                    provided by the driver (profile fields, uploaded document metadata, onboarding
+                    responses, and driver-authored messages). Preview and send both the structured
+                    PDF and machine-readable JSON; driver data stays read-only.
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      className="w-full sm:w-auto"
+                      disabled={loading || selected.status === "fulfilled"}
+                      onClick={() => void openPortabilityExport()}
+                    >
+                      Build portability export
+                    </Button>
+                    <Button
+                      className="w-full sm:w-auto"
+                      variant="outline"
+                      disabled={loading}
+                      onClick={() => invokeFulfill("export")}
+                    >
+                      Download JSON export
+                    </Button>
+                  </div>
+                </div>
               )}
 
               {selected.request_type === "erasure" && (
@@ -1313,6 +1444,115 @@ export default function DataRequestsAdmin() {
                 onClick={() => void sendRestrictionResponse()}
               >
                 {restrictionSending ? "Sending…" : "Send email & mark fulfilled"}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+        <Dialog open={portabilityDialogOpen} onOpenChange={setPortabilityDialogOpen}>
+          <DialogContent className="max-h-[90vh] w-[min(100vw-1.5rem,46rem)] max-w-3xl overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle>Data Portability Export — Preview &amp; Send</DialogTitle>
+              <DialogDescription>
+                Review the user-provided data before sending. Both a structured PDF and a
+                machine-readable JSON file are generated in memory and attached to the email;
+                driver data is not modified.
+              </DialogDescription>
+            </DialogHeader>
+
+            {portabilityPackage && (
+              <div className="space-y-4">
+                <div className="rounded-md border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+                  {portabilityPackage.scopeNote}
+                </div>
+
+                <div className="flex flex-wrap gap-2 text-xs">
+                  <Badge variant="outline">
+                    Profile fields: {portabilityPackage.profileFields.length}
+                  </Badge>
+                  <Badge variant="outline">
+                    Uploaded docs: {portabilityPackage.uploadedDocuments.length}
+                  </Badge>
+                  <Badge variant="outline">
+                    Onboarding forms: {portabilityPackage.onboardingResponses.length}
+                  </Badge>
+                  <Badge variant="outline">
+                    Driver messages: {portabilityPackage.authoredMessages.length}
+                  </Badge>
+                </div>
+
+                <div className="space-y-2">
+                  <Label className="text-xs font-semibold">Included user-provided profile fields</Label>
+                  <div className="max-h-40 overflow-y-auto rounded-md border">
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Field</TableHead>
+                          <TableHead>Value</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {portabilityPackage.profileFields.length > 0 ? (
+                          portabilityPackage.profileFields.map((p) => (
+                            <TableRow key={p.field}>
+                              <TableCell className="text-xs font-medium">{p.field}</TableCell>
+                              <TableCell className="text-xs">{p.value}</TableCell>
+                            </TableRow>
+                          ))
+                        ) : (
+                          <TableRow>
+                            <TableCell colSpan={2} className="text-xs text-muted-foreground">
+                              No user-provided profile fields found
+                            </TableCell>
+                          </TableRow>
+                        )}
+                      </TableBody>
+                    </Table>
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <Label htmlFor="portability-to">To (from request)</Label>
+                  <Input id="portability-to" readOnly value={selected?.email || ""} />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="portability-subject">Subject</Label>
+                  <Input
+                    id="portability-subject"
+                    value={portabilitySubject}
+                    onChange={(e) => setPortabilitySubject(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="portability-body">Email body</Label>
+                  <Textarea
+                    id="portability-body"
+                    className="min-h-[10rem]"
+                    value={portabilityBody}
+                    onChange={(e) => setPortabilityBody(e.target.value)}
+                  />
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Attachments: <code>portability-export-{selected?.id.slice(0, 8)}.pdf</code> and{" "}
+                  <code>portability-export-{selected?.id.slice(0, 8)}.json</code> (generated in
+                  memory only). Sending marks the request <code>fulfilled</code>.
+                </p>
+              </div>
+            )}
+
+            <DialogFooter className="gap-2 sm:gap-0">
+              <Button
+                variant="outline"
+                disabled={portabilitySending}
+                onClick={() => setPortabilityDialogOpen(false)}
+              >
+                Cancel
+              </Button>
+              <Button
+                disabled={portabilitySending || !portabilityPackage}
+                onClick={() => void sendPortabilityExport()}
+              >
+                {portabilitySending ? "Sending…" : "Send PDF + JSON & mark fulfilled"}
               </Button>
             </DialogFooter>
           </DialogContent>
