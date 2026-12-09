@@ -61,9 +61,12 @@ export default function PrivacyPolicy() {
         <h2>Retention</h2>
         <p>
           Account, onboarding, invoice, and document data are kept for as long as needed to provide the
-          service to the relevant tenant and to meet legal or accounting obligations. When a tenant or
-          account ends, data is deleted or anonymised according to the operational erasure process,
-          unless a longer retention period is required by law.
+          service to the relevant tenant and to meet legal or accounting obligations. Inactive users are
+          deleted 90 days after being set to inactive. The deletion process is anonymisation of personal
+          data, while transactional data (such as payslips, invoices, and expenses) is kept in
+          anonymised form for reporting, legal, and accounting purposes. When a tenant or account ends,
+          personal data is deleted or anonymised according to the operational erasure process, unless a
+          longer retention period is required by law.
         </p>
       </section>
 
