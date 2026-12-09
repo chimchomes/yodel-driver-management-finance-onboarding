@@ -204,6 +204,17 @@ serve(async (req) => {
       });
     }
 
+    if (
+      current.status === "deleted" ||
+      /^deleted\d+@dsp\.com$/i.test(String(current.email || "")) ||
+      String(current.first_name || "").trim().toLowerCase() === "deleted user"
+    ) {
+      return new Response(
+        JSON.stringify({ error: "This profile has been permanently deleted and cannot be rectified." }),
+        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+      );
+    }
+
     const patch: Record<string, unknown> = {};
     const changedFields: string[] = [];
     for (const key of ALLOWED_FIELDS) {

@@ -992,8 +992,9 @@ export default function DataRequestsAdmin() {
             {erasurePreflight && (
               <div className="space-y-4">
                 <div className="rounded-md border border-yellow-400 bg-yellow-50 px-3 py-2 text-xs text-yellow-950">
-                  <strong>Irreversible action:</strong> Once executed, personal data is one-way
-                  anonymized to <code>deleted user deleted user</code> (
+                  <strong>Irreversible action:</strong> Once executed, the profile status is set to{" "}
+                  <code>deleted</code> (terminal, cannot be reactivated; <code>active = false</code>),
+                  personal data is one-way anonymized to <code>deleted user deleted user</code> (
                   <code>{erasurePreflight.anonymizedEmail || "deletedN@dsp.com"}</code>), address/NI/passport/licence
                   fields are scrubbed to standard placeholders, storage files are removed, and Auth
                   credentials are hard-deleted as the final step.

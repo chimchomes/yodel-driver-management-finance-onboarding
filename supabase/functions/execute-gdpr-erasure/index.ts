@@ -337,6 +337,20 @@ serve(async (req) => {
       onboardingRows: (onboardingRows as Record<string, unknown>[]) || [],
     });
 
+    const isAlreadyDeleted = Boolean(
+      driverProfile &&
+        (driverProfile.status === "deleted" ||
+          /^deleted\d+@dsp\.com$/i.test(String(driverProfile.email || ""))),
+    );
+    if (isAlreadyDeleted) {
+      return new Response(
+        JSON.stringify({
+          error: "This driver profile is already marked 'deleted' (terminal) and cannot be erased again.",
+        }),
+        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+      );
+    }
+
     const previewAnonymizedEmail = await getNextDeletedEmail(supabase);
     const willAnonymize: PlanItem[] = [];
     const willDelete: PlanItem[] = [];
@@ -346,7 +360,7 @@ serve(async (req) => {
       willAnonymize.push({
         target: "driver_profiles",
         count: 1,
-        detail: `Set name to "${DELETED_FULL_NAME}", email to ${previewAnonymizedEmail}, scrub address/NI/passport/licence to standard placeholders, preserve operator_id (${operatorId || "none"}), and unlink auth user_id`,
+        detail: `Set status to "deleted" (terminal, active=false), name to "${DELETED_FULL_NAME}", email to ${previewAnonymizedEmail}, scrub address/NI/passport/licence to standard placeholders, preserve operator_id (${operatorId || "none"}), and unlink auth user_id`,
       });
     }
 
@@ -483,43 +497,54 @@ serve(async (req) => {
     // (preserving only operator_id and 6-year financial records)
     if (driverProfileId) {
       let updated = false;
+      let includeStatusColumn = true;
       for (let attempt = 0; attempt < 5; attempt++) {
         if (attempt > 0) {
           anonymizedEmail = await getNextDeletedEmail(supabase);
         }
+        const updatePayload: Record<string, unknown> = {
+          name: DELETED_FULL_NAME,
+          first_name: DELETED_FIRST_NAME,
+          surname: DELETED_SURNAME,
+          email: anonymizedEmail,
+          active: false,
+          user_id: null,
+          contact_phone: null,
+          address_line_1: DELETED_ADDRESS_LINE_1,
+          address_line_2: null,
+          address_line_3: null,
+          postcode: DELETED_POSTCODE,
+          emergency_contact_name: null,
+          emergency_contact_phone: null,
+          license_number: DELETED_LICENSE_NUMBER,
+          license_expiry: null,
+          national_insurance: DELETED_NI_NUMBER,
+          passport_number: DELETED_PASSPORT_NUMBER,
+          passport_expiry: null,
+          dvla_code: DELETED_DVLA_CODE,
+          driver_availability: null,
+          license_picture: null,
+          passport_upload: null,
+          photo_upload: null,
+          updated_at: nowIso,
+        };
+        if (includeStatusColumn) {
+          updatePayload.status = "deleted";
+        }
         const { error: dpErr } = await supabase
           .from("driver_profiles")
-          .update({
-            name: DELETED_FULL_NAME,
-            first_name: DELETED_FIRST_NAME,
-            surname: DELETED_SURNAME,
-            email: anonymizedEmail,
-            active: false,
-            user_id: null,
-            contact_phone: null,
-            address_line_1: DELETED_ADDRESS_LINE_1,
-            address_line_2: null,
-            address_line_3: null,
-            postcode: DELETED_POSTCODE,
-            emergency_contact_name: null,
-            emergency_contact_phone: null,
-            license_number: DELETED_LICENSE_NUMBER,
-            license_expiry: null,
-            national_insurance: DELETED_NI_NUMBER,
-            passport_number: DELETED_PASSPORT_NUMBER,
-            passport_expiry: null,
-            dvla_code: DELETED_DVLA_CODE,
-            driver_availability: null,
-            license_picture: null,
-            passport_upload: null,
-            photo_upload: null,
-            updated_at: nowIso,
-          })
+          .update(updatePayload)
           .eq("id", driverProfileId)
           .eq("tenant_id", row.tenant_id);
         if (!dpErr) {
           updated = true;
           break;
+        }
+        // Fallback if migration 07_driver_profile_status.sql hasn't been applied yet
+        if (includeStatusColumn && (dpErr.code === "42703" || dpErr.message.includes("status"))) {
+          includeStatusColumn = false;
+          errors.push("driver_profiles.status column missing — run 07_driver_profile_status.sql");
+          continue;
         }
         // Retry if another concurrent deletion grabbed the same deletedN@dsp.com
         if (dpErr.code === "23505" && dpErr.message.includes("email")) {
@@ -636,6 +661,7 @@ serve(async (req) => {
         driver_profile_id: driverProfileId,
         operator_id: operatorId,
         track,
+        new_status: "deleted",
         anonymized_label: DELETED_FULL_NAME,
         anonymized_email: anonymizedEmail,
         original_requester_email: row.email,

@@ -481,8 +481,8 @@ export default function DataRequest() {
                     ) : null}
                     <p className="text-xs text-muted-foreground">
                       {erasureInfo.track === "active"
-                        ? "Active user track: personal profile, contact info, sessions, messages, storage uploads, and sign-in credentials will be deleted; financial/operational records are anonymized in place for 6-year UK tax retention."
-                        : "Inactive user track: personal details are anonymized in place to \"Deleted User [request ID]\", personal files are removed from storage, and sign-in credentials are hard-deleted; financial records stay anonymized for 6-year UK tax retention."}
+                        ? "Active user track: profile status is permanently set to \"deleted\" (terminal, cannot be reactivated), personal details are scrubbed to standard placeholders, sessions/messages/storage uploads and sign-in credentials are deleted, and financial records remain anonymized for 6-year UK tax retention."
+                        : "Inactive user track: profile status is permanently set to \"deleted\" (terminal, cannot be reactivated), personal details are scrubbed to standard placeholders (\"deleted user deleted user\"), personal files are removed from storage, and sign-in credentials are hard-deleted; financial records stay anonymized for 6-year UK tax retention."}
                     </p>
                   </>
                 ) : (

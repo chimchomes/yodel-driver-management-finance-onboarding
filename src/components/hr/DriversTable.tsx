@@ -20,6 +20,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  driverStatusBadgeVariant,
+  driverStatusLabel,
+  resolveDriverStatus,
+} from "@/lib/driverStatus";
 
 interface Driver {
   id: string;
@@ -30,6 +35,7 @@ interface Driver {
   license_number: string | null;
   contact_phone: string | null;
   active: boolean | null;
+  status?: string | null;
   onboarded_at: string | null;
   created_at: string | null;
 }
@@ -79,18 +85,32 @@ const DriversTable = () => {
     };
   }, []);
 
-  const toggleDriverStatus = async (driverId: string, currentStatus: boolean | null) => {
+  const toggleDriverStatus = async (driver: Driver) => {
+    const currentDriverStatus = resolveDriverStatus(driver);
+    if (currentDriverStatus === "deleted") {
+      toast({
+        title: "Profile is deleted",
+        description: "Deleted driver profiles are terminal and cannot be reactivated.",
+        variant: "destructive",
+      });
+      return;
+    }
+    const nextActive = !driver.active;
+    const updatePayload: Record<string, unknown> = { active: nextActive };
+    if (typeof driver.status === "string") {
+      updatePayload.status = nextActive ? "active" : "inactive";
+    }
     try {
       const { error } = await supabase
         .from('driver_profiles')
-        .update({ active: !currentStatus })
-        .eq('id', driverId);
+        .update(updatePayload)
+        .eq('id', driver.id);
 
       if (error) throw error;
 
       toast({
         title: "Driver status updated",
-        description: `Driver ${!currentStatus ? 'activated' : 'deactivated'} successfully`,
+        description: `Driver ${nextActive ? 'activated' : 'deactivated'} successfully`,
       });
     } catch (error: any) {
       toast({
@@ -169,15 +189,18 @@ const DriversTable = () => {
                 </TableCell>
               </TableRow>
             ) : (
-              drivers.map((driver) => (
+              drivers.map((driver) => {
+                const status = resolveDriverStatus(driver);
+                const isDeleted = status === "deleted";
+                return (
                 <TableRow key={driver.id}>
                   <TableCell className="font-medium">{getFullName(driver)}</TableCell>
                   <TableCell>{driver.email}</TableCell>
                   <TableCell>{driver.license_number || '-'}</TableCell>
                   <TableCell>{driver.contact_phone || '-'}</TableCell>
                   <TableCell>
-                    <Badge variant={driver.active ? "default" : "secondary"}>
-                      {driver.active ? 'Active' : 'Inactive'}
+                    <Badge variant={driverStatusBadgeVariant(status)}>
+                      {driverStatusLabel(status)}
                     </Badge>
                   </TableCell>
                   <TableCell>
@@ -186,7 +209,7 @@ const DriversTable = () => {
                       : '-'}
                   </TableCell>
                   <TableCell>
-                    <div className="flex gap-2">
+                    <div className="flex gap-2 items-center">
                       <Button
                         size="sm"
                         variant="outline"
@@ -195,27 +218,32 @@ const DriversTable = () => {
                         <Eye className="h-4 w-4 mr-1" />
                         Training
                       </Button>
-                      <Button
-                        size="sm"
-                        variant={driver.active ? "destructive" : "default"}
-                        onClick={() => toggleDriverStatus(driver.id, driver.active)}
-                      >
-                        {driver.active ? (
-                          <>
-                            <XCircle className="h-4 w-4 mr-1" />
-                            Deactivate
-                          </>
-                        ) : (
-                          <>
-                            <CheckCircle className="h-4 w-4 mr-1" />
-                            Activate
-                          </>
-                        )}
-                      </Button>
+                      {isDeleted ? (
+                        <span className="text-xs text-muted-foreground">Deleted (permanent)</span>
+                      ) : (
+                        <Button
+                          size="sm"
+                          variant={driver.active ? "destructive" : "default"}
+                          onClick={() => toggleDriverStatus(driver)}
+                        >
+                          {driver.active ? (
+                            <>
+                              <XCircle className="h-4 w-4 mr-1" />
+                              Deactivate
+                            </>
+                          ) : (
+                            <>
+                              <CheckCircle className="h-4 w-4 mr-1" />
+                              Activate
+                            </>
+                          )}
+                        </Button>
+                      )}
                     </div>
                   </TableCell>
                 </TableRow>
-              ))
+                );
+              })
             )}
           </TableBody>
         </Table>

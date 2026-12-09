@@ -93,6 +93,7 @@ export function buildErasureReportPdfBase64(report: ErasureReport): string {
       ["Requester email", report.requesterEmail],
       ["Company", report.companyName],
       ["Anonymized profile", `deleted user deleted user (${report.anonymizedEmail || "deletedN@dsp.com"})`],
+      ["Profile status", "deleted (terminal, active = false)"],
       ["System ID retained", report.operatorId ? `Operator ID ${report.operatorId}` : "None"],
       ["Auth credentials", report.authHardDeleted ? "Permanently hard-deleted" : "No auth account linked"],
       ["Request details", report.additionalText || "—"],

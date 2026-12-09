@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { AlertTriangle, ArrowLeft } from "lucide-react";
+import { resolveDriverStatus } from "@/lib/driverStatus";
 import { IncidentForm } from "@/components/IncidentForm";
 
 type IncidentStatus = "submitted" | "acknowledged" | "resolved";
@@ -91,7 +92,7 @@ export default function DriverIncidents() {
 
       const { data: driverData, error: driverError } = await supabase
         .from("driver_profiles")
-        .select("id, name, email, active")
+        .select("*")
         .eq("user_id", user.id)
         .maybeSingle();
 
@@ -104,10 +105,14 @@ export default function DriverIncidents() {
         navigate("/dashboard");
         return;
       }
-      if (driverData.active === false) {
+      const driverStatus = resolveDriverStatus(driverData as Record<string, unknown>);
+      if (driverStatus === "deleted" || driverStatus === "inactive") {
         toast({
           title: "Access denied",
-          description: "Your account is inactive. Please contact support.",
+          description:
+            driverStatus === "deleted"
+              ? "This account has been permanently deleted."
+              : "Your account is inactive. Please contact support.",
           variant: "destructive",
         });
         navigate("/login");

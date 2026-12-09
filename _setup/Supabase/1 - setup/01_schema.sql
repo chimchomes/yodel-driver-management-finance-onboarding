@@ -1005,6 +1005,7 @@ CREATE TABLE public.driver_profiles (
     name text NOT NULL,
     email text NOT NULL,
     active boolean DEFAULT true,
+    status text DEFAULT 'active'::text NOT NULL,
     created_at timestamp with time zone DEFAULT now(),
     license_number text,
     contact_phone text,
@@ -1040,7 +1041,8 @@ CREATE TABLE public.driver_profiles (
     CONSTRAINT driver_profiles_license_number_format_chk CHECK (((license_number IS NULL) OR (license_number = ''::text) OR (upper(regexp_replace(license_number, '\s+'::text, ''::text, 'g'::text)) ~ '^[A-Z9]{5}[0-9]{6}[A-Z0-9]{5}$'::text))),
     CONSTRAINT driver_profiles_ni_number_format_chk CHECK (((national_insurance IS NULL) OR (national_insurance = ''::text) OR (upper(regexp_replace(national_insurance, '\s+'::text, ''::text, 'g'::text)) ~ '^(?!BG|GB|NK|KN|TN|NT|ZZ)[ABCEGHJ-PRSTW-Z]{2}[0-9]{6}[A-D]$'::text))),
     CONSTRAINT driver_profiles_passport_number_format_chk CHECK (((passport_number IS NULL) OR (passport_number = ''::text) OR (regexp_replace(passport_number, '\s+'::text, ''::text, 'g'::text) ~ '^[0-9]{9}$'::text))),
-    CONSTRAINT driver_profiles_postcode_format_chk CHECK (((postcode IS NULL) OR (postcode = ''::text) OR (upper(regexp_replace(postcode, '\s+'::text, ''::text, 'g'::text)) ~ '^[A-Z]{1,2}[0-9][0-9A-Z]?[0-9][A-Z]{2}$'::text)))
+    CONSTRAINT driver_profiles_postcode_format_chk CHECK (((postcode IS NULL) OR (postcode = ''::text) OR (upper(regexp_replace(postcode, '\s+'::text, ''::text, 'g'::text)) ~ '^[A-Z]{1,2}[0-9][0-9A-Z]?[0-9][A-Z]{2}$'::text))),
+    CONSTRAINT driver_profiles_status_chk CHECK ((status = ANY (ARRAY['active'::text, 'inactive'::text, 'deleted'::text])))
 );
 
 

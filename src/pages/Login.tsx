@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "@/hooks/use-toast";
 import { PasswordChangePrompt } from "@/components/PasswordChangePrompt";
+import { resolveDriverStatus } from "@/lib/driverStatus";
 
 const FEATURES = [
   "Driver onboarding",
@@ -169,7 +170,7 @@ export default function Login() {
       // Check if user is a driver by user_id (RLS-safe) - do this regardless of roles query result
       const { data: driverData, error: driverError } = await supabase
         .from("driver_profiles")
-        .select("id, active")
+        .select("*")
         .eq("user_id", data.user.id)
         .maybeSingle();
 
@@ -214,10 +215,14 @@ export default function Login() {
           return;
         } else if (roleList.includes("driver")) {
         if (driverData) {
-          if (driverData.active === false) {
+          const driverStatus = resolveDriverStatus(driverData as Record<string, unknown>);
+          if (driverStatus === "deleted" || driverStatus === "inactive") {
             toast({
               title: "Access denied",
-              description: "Your account is inactive. Please contact support.",
+              description:
+                driverStatus === "deleted"
+                  ? "This account has been permanently deleted."
+                  : "Your account is inactive. Please contact support.",
               variant: "destructive",
             });
             setIsLoading(false);
@@ -237,10 +242,14 @@ export default function Login() {
       // If roles query failed or no roles found, try to infer from driver record
       if (driverData && !driverError) {
         // User has driver record - likely a driver
-        if (driverData.active === false) {
+        const driverStatus = resolveDriverStatus(driverData as Record<string, unknown>);
+        if (driverStatus === "deleted" || driverStatus === "inactive") {
           toast({
             title: "Access denied",
-            description: "Your account is inactive. Please contact support.",
+            description:
+              driverStatus === "deleted"
+                ? "This account has been permanently deleted."
+                : "Your account is inactive. Please contact support.",
             variant: "destructive",
           });
           setIsLoading(false);

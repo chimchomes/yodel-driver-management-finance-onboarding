@@ -4,6 +4,7 @@ import { useToast } from "@/hooks/use-toast";
 import { Loader2, Users, AlertTriangle, ClipboardCheck, PoundSterling } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useTenant } from "@/contexts/TenantContext";
+import { isDriverDeleted } from "@/lib/driverStatus";
 
 interface Metrics {
   totalDrivers: number;
@@ -38,7 +39,7 @@ const SystemMetrics = () => {
 
       let driversQuery = supabase
         .from("driver_profiles")
-        .select("id", { count: "exact", head: true });
+        .select("*");
       let onboardingQuery = supabase
         .from("onboarding_sessions")
         .select("id", { count: "exact", head: true })
@@ -116,8 +117,12 @@ const SystemMetrics = () => {
         .reduce((sum: number, row: any) => sum + Number(row.vat_amount || 0), 0);
       const ytdProfit = invoicePaid - driverPaid - (vatPaid - vatClaimed);
 
+      const totalDrivers = (driversRes.data || []).filter(
+        (d: Record<string, unknown>) => !isDriverDeleted(d),
+      ).length;
+
       setMetrics({
-        totalDrivers: driversRes.count ?? 0,
+        totalDrivers,
         newOnboarding: onboardingRes.count ?? 0,
         openIncidents: incidentsRes.count ?? 0,
         activeStaff,

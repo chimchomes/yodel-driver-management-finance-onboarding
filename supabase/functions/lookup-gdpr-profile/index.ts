@@ -67,12 +67,10 @@ serve(async (req) => {
       );
     }
 
-    // Include inactive drivers — active flag is not a filter.
+    // Include inactive drivers — active flag is not a filter; exclude already-deleted profiles below.
     const { data: profile, error: profileError } = await supabaseAdmin
       .from("driver_profiles")
-      .select(
-        "id, user_id, active, operator_id, first_name, surname, email, contact_phone, address_line_1, address_line_2, address_line_3, postcode, emergency_contact_name, emergency_contact_phone, national_insurance, passport_number, license_number, name",
-      )
+      .select("*")
       .eq("tenant_id", tenantId)
       .ilike("email", email)
       .maybeSingle();
@@ -82,6 +80,21 @@ serve(async (req) => {
       return new Response(
         JSON.stringify({ error: "No driver profile found for that email at this company" }),
         { status: 404, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+      );
+    }
+
+    const isDeletedProfile =
+      profile.status === "deleted" ||
+      /^deleted\d+@dsp\.com$/i.test(String(profile.email || "")) ||
+      String(profile.first_name || "").trim().toLowerCase() === "deleted user";
+
+    if (isDeletedProfile) {
+      return new Response(
+        JSON.stringify({
+          error:
+            "This driver profile has already been permanently deleted under GDPR erasure and cannot be modified or deleted again.",
+        }),
+        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } },
       );
     }
 
@@ -100,7 +113,9 @@ serve(async (req) => {
         .eq("tenant_id", tenantId);
       isInactiveRole = (roles || []).some((r) => String(r.role) === "inactive");
     }
-    const isActive = profile.active !== false && !isInactiveRole;
+    const isActive =
+      profile.status !== "inactive" && profile.active !== false && !isInactiveRole;
+    const driverStatus = isActive ? "active" : "inactive";
 
     return new Response(
       JSON.stringify({
@@ -114,7 +129,8 @@ serve(async (req) => {
           null,
         operatorId: profile.operator_id ?? null,
         active: isActive,
-        track: isActive ? "active" : "inactive",
+        status: driverStatus,
+        track: driverStatus,
         fields,
         editableFields: PROFILE_FIELDS,
       }),

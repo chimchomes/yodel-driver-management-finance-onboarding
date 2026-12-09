@@ -63,11 +63,23 @@ serve(async (req) => {
     // Resolve driver or staff profile (active or inactive) within this tenant.
     const { data: driverProfile } = await supabaseAdmin
       .from("driver_profiles")
-      .select("id, user_id, active, operator_id")
+      .select("*")
       .eq("tenant_id", tenantId)
       .ilike("email", email)
       .limit(1)
       .maybeSingle();
+
+    if (
+      driverProfile &&
+      (driverProfile.status === "deleted" ||
+        /^deleted\d+@dsp\.com$/i.test(String(driverProfile.email || "")) ||
+        String(driverProfile.first_name || "").trim().toLowerCase() === "deleted user")
+    ) {
+      return new Response(
+        JSON.stringify({ error: "This profile has already been permanently deleted." }),
+        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+      );
+    }
 
     let resolvedUserId: string | null = (driverProfile?.user_id as string | null) ?? null;
 
@@ -92,7 +104,9 @@ serve(async (req) => {
       isInactiveRole = (roles || []).some((r) => String(r.role) === "inactive");
     }
 
-    const isActive = driverProfile ? driverProfile.active !== false && !isInactiveRole : !isInactiveRole;
+    const isActive = driverProfile
+      ? driverProfile.status !== "inactive" && driverProfile.active !== false && !isInactiveRole
+      : !isInactiveRole;
     const track = isActive ? "active" : "inactive";
 
     const additionalText = [

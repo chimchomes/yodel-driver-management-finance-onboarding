@@ -30,9 +30,15 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Loader2, Edit, Truck, ExternalLink } from "lucide-react";
+import { Loader2, Edit, Eye, Truck, ExternalLink } from "lucide-react";
 import { format } from "date-fns";
 import { CreateDriverAccountDialog } from "@/components/admin/CreateDriverAccountDialog";
+import {
+  driverStatusBadgeVariant,
+  driverStatusLabel,
+  resolveDriverStatus,
+  type DriverProfileStatus,
+} from "@/lib/driverStatus";
 
 type DriverProfile = {
   driver_id: string;
@@ -61,6 +67,8 @@ type DriverProfile = {
   passport_upload: string | null;
   photo_upload: string | null;
   active: boolean;
+  status: DriverProfileStatus;
+  hasStatusColumn: boolean;
   onboarded_at: string | null;
 };
 
@@ -68,6 +76,7 @@ export default function DriverManagement({ onDriversChanged }: { onDriversChange
   const { toast } = useToast();
   const navigate = useNavigate();
   const [drivers, setDrivers] = useState<DriverProfile[]>([]);
+  const [statusFilter, setStatusFilter] = useState<"all" | DriverProfileStatus>("all");
   const [loading, setLoading] = useState(true);
   const [selectedDriver, setSelectedDriver] = useState<DriverProfile | null>(null);
   const [editDialogOpen, setEditDialogOpen] = useState(false);
@@ -179,9 +188,7 @@ export default function DriverManagement({ onDriversChanged }: { onDriversChange
       // Get all drivers from driver_profiles (single source of truth)
       const { data: driversData, error: driversError } = await supabase
         .from("driver_profiles")
-        .select(
-          "id, user_id, email, name, first_name, surname, contact_phone, address_line_1, address_line_2, address_line_3, postcode, emergency_contact_name, emergency_contact_phone, license_number, license_expiry, operator_id, national_insurance, passport_number, passport_expiry, dvla_code, dbs_check, driver_availability, license_picture, passport_upload, photo_upload, active, onboarded_at"
-        )
+        .select("*")
         .order("onboarded_at", { ascending: false, nullsLast: true });
       
       if (driversError) {
@@ -247,6 +254,8 @@ export default function DriverManagement({ onDriversChanged }: { onDriversChange
           passport_upload: driver.passport_upload || null,
           photo_upload: driver.photo_upload || null,
           active: driver.active ?? true,
+          status: resolveDriverStatus(driver as Record<string, unknown>),
+          hasStatusColumn: typeof (driver as Record<string, unknown>).status === "string",
           onboarded_at: driver.onboarded_at || null,
         };
       });
@@ -342,6 +351,14 @@ export default function DriverManagement({ onDriversChanged }: { onDriversChange
   const handleUpdateDriver = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedDriver) return;
+    if (selectedDriver.status === "deleted") {
+      toast({
+        title: "Profile is deleted",
+        description: "Deleted driver profiles are terminal and cannot be modified or reactivated.",
+        variant: "destructive",
+      });
+      return;
+    }
 
     setIsSubmitting(true);
     try {
@@ -384,35 +401,40 @@ export default function DriverManagement({ onDriversChanged }: { onDriversChange
       await uploadReplace(passportReplace, "passport_upload", "passport_upload");
       await uploadReplace(photoReplace, "photo_upload", "photo");
 
+      const updatePayload: Record<string, unknown> = {
+        first_name: formData.first_name.trim() || null,
+        surname: formData.surname.trim() || null,
+        name: `${formData.first_name.trim()} ${formData.surname.trim()}`.trim() || null,
+        contact_phone: formData.contact_phone.trim() || null,
+        address_line_1: formData.address_line_1.trim() || null,
+        address_line_2: formData.address_line_2.trim() || null,
+        address_line_3: formData.address_line_3.trim() || null,
+        postcode: formData.postcode.trim() || null,
+        emergency_contact_name: formData.emergency_contact_name.trim() || null,
+        emergency_contact_phone: formData.emergency_contact_phone.trim() || null,
+        license_number: formData.license_number.trim() || null,
+        license_expiry: formData.license_expiry || null,
+        operator_id: formData.operator_id.trim() || null,
+        national_insurance: formData.national_insurance.trim() || null,
+        passport_number: formData.passport_number.trim() || null,
+        passport_expiry: formData.passport_expiry || null,
+        dvla_code: formData.dvla_code.trim() || null,
+        dbs_check: formData.dbs_check,
+        driver_availability: formData.driver_availability.trim() || null,
+        license_picture,
+        passport_upload,
+        photo_upload,
+        active: formData.active,
+        updated_at: new Date().toISOString(),
+      };
+      if (selectedDriver.hasStatusColumn) {
+        updatePayload.status = formData.active ? "active" : "inactive";
+      }
+
       // Update driver_profiles record (single source of truth for all driver data)
       const { error: driverError } = await supabase
         .from("driver_profiles")
-        .update({
-          first_name: formData.first_name.trim() || null,
-          surname: formData.surname.trim() || null,
-          name: `${formData.first_name.trim()} ${formData.surname.trim()}`.trim() || null,
-          contact_phone: formData.contact_phone.trim() || null,
-          address_line_1: formData.address_line_1.trim() || null,
-          address_line_2: formData.address_line_2.trim() || null,
-          address_line_3: formData.address_line_3.trim() || null,
-          postcode: formData.postcode.trim() || null,
-          emergency_contact_name: formData.emergency_contact_name.trim() || null,
-          emergency_contact_phone: formData.emergency_contact_phone.trim() || null,
-          license_number: formData.license_number.trim() || null,
-          license_expiry: formData.license_expiry || null,
-          operator_id: formData.operator_id.trim() || null,
-          national_insurance: formData.national_insurance.trim() || null,
-          passport_number: formData.passport_number.trim() || null,
-          passport_expiry: formData.passport_expiry || null,
-          dvla_code: formData.dvla_code.trim() || null,
-          dbs_check: formData.dbs_check,
-          driver_availability: formData.driver_availability.trim() || null,
-          license_picture,
-          passport_upload,
-          photo_upload,
-          active: formData.active,
-          updated_at: new Date().toISOString(),
-        })
+        .update(updatePayload)
         .eq("id", selectedDriver.driver_id);
 
       if (driverError) throw driverError;
@@ -463,6 +485,10 @@ export default function DriverManagement({ onDriversChanged }: { onDriversChange
     );
   }
 
+  const filteredDrivers =
+    statusFilter === "all" ? drivers : drivers.filter((d) => d.status === statusFilter);
+  const isSelectedDeleted = selectedDriver?.status === "deleted";
+
   return (
     <div className="space-y-4">
       <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4">
@@ -475,12 +501,28 @@ export default function DriverManagement({ onDriversChanged }: { onDriversChange
             View and edit driver profiles. Drivers may be added via onboarding or HR create driver.
           </p>
         </div>
-        <CreateDriverAccountDialog
-          onSuccess={() => {
-            loadDrivers();
-            onDriversChanged?.();
-          }}
-        />
+        <div className="flex flex-wrap items-center gap-2">
+          <Select
+            value={statusFilter}
+            onValueChange={(v) => setStatusFilter(v as "all" | DriverProfileStatus)}
+          >
+            <SelectTrigger className="w-[150px]">
+              <SelectValue placeholder="Filter status" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All statuses</SelectItem>
+              <SelectItem value="active">Active</SelectItem>
+              <SelectItem value="inactive">Inactive</SelectItem>
+              <SelectItem value="deleted">Deleted</SelectItem>
+            </SelectContent>
+          </Select>
+          <CreateDriverAccountDialog
+            onSuccess={() => {
+              loadDrivers();
+              onDriversChanged?.();
+            }}
+          />
+        </div>
       </div>
       <Card>
         <CardContent className="pt-6">
@@ -498,14 +540,14 @@ export default function DriverManagement({ onDriversChanged }: { onDriversChange
               </TableRow>
             </TableHeader>
             <TableBody>
-              {drivers.length === 0 ? (
+              {filteredDrivers.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={8} className="text-center text-muted-foreground py-8">
                     No drivers found
                   </TableCell>
                 </TableRow>
               ) : (
-                drivers.map((driver) => (
+                filteredDrivers.map((driver) => (
                   <TableRow key={driver.driver_id}>
                     <TableCell className="font-medium">
                       {driver.full_name || `${driver.first_name || ""} ${driver.surname || ""}`.trim() || driver.email}
@@ -515,8 +557,8 @@ export default function DriverManagement({ onDriversChanged }: { onDriversChange
                     <TableCell>{driver.license_number || "-"}</TableCell>
                     <TableCell>{driver.operator_id || "-"}</TableCell>
                     <TableCell>
-                      <Badge variant={driver.active ? "default" : "secondary"}>
-                        {driver.active ? "Active" : "Inactive"}
+                      <Badge variant={driverStatusBadgeVariant(driver.status)}>
+                        {driverStatusLabel(driver.status)}
                       </Badge>
                     </TableCell>
                     <TableCell>
@@ -530,8 +572,17 @@ export default function DriverManagement({ onDriversChanged }: { onDriversChange
                         variant="outline"
                         onClick={() => handleEditDriver(driver)}
                       >
-                        <Edit className="h-4 w-4 mr-1" />
-                        Edit
+                        {driver.status === "deleted" ? (
+                          <>
+                            <Eye className="h-4 w-4 mr-1" />
+                            View
+                          </>
+                        ) : (
+                          <>
+                            <Edit className="h-4 w-4 mr-1" />
+                            Edit
+                          </>
+                        )}
                       </Button>
                     </TableCell>
                   </TableRow>
@@ -862,21 +913,35 @@ export default function DriverManagement({ onDriversChanged }: { onDriversChange
               </div>
 
               <div className="space-y-2 pt-2 border-t">
-                <Label htmlFor="edit_active" className="flex items-center gap-2 cursor-pointer">
-                  <input
-                    id="edit_active"
-                    type="checkbox"
-                    checked={formData.active}
-                    onChange={(e) => setFormData({ ...formData, active: e.target.checked })}
-                    className="rounded w-4 h-4"
-                  />
-                  <span className="font-medium">Active Driver</span>
-                </Label>
-                <p className="text-xs text-muted-foreground ml-6">
-                  {formData.active 
-                    ? "Driver can use the system normally. Driver role will be assigned automatically." 
-                    : "Driver will be marked inactive. Driver role will be removed and inactive role assigned. Driver can only login to message admin."}
-                </p>
+                {isSelectedDeleted ? (
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2">
+                      <Badge variant="destructive">Deleted</Badge>
+                      <span className="text-sm font-medium">Permanent GDPR erasure (terminal)</span>
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      This profile is permanently deleted and cannot be reactivated or edited. Returning requires full re-onboarding.
+                    </p>
+                  </div>
+                ) : (
+                  <>
+                    <Label htmlFor="edit_active" className="flex items-center gap-2 cursor-pointer">
+                      <input
+                        id="edit_active"
+                        type="checkbox"
+                        checked={formData.active}
+                        onChange={(e) => setFormData({ ...formData, active: e.target.checked })}
+                        className="rounded w-4 h-4"
+                      />
+                      <span className="font-medium">Active Driver</span>
+                    </Label>
+                    <p className="text-xs text-muted-foreground ml-6">
+                      {formData.active 
+                        ? "Driver can use the system normally. Driver role will be assigned automatically." 
+                        : "Driver will be marked inactive. Driver role will be removed and inactive role assigned. Driver can only login to message admin."}
+                    </p>
+                  </>
+                )}
               </div>
             </div>
 
@@ -889,11 +954,13 @@ export default function DriverManagement({ onDriversChanged }: { onDriversChange
                   setSelectedDriver(null);
                 }}
               >
-                Cancel
+                {isSelectedDeleted ? "Close" : "Cancel"}
               </Button>
-              <Button type="submit" disabled={isSubmitting}>
-                {isSubmitting ? "Updating..." : "Update Driver Profile"}
-              </Button>
+              {!isSelectedDeleted && (
+                <Button type="submit" disabled={isSubmitting}>
+                  {isSubmitting ? "Updating..." : "Update Driver Profile"}
+                </Button>
+              )}
             </div>
           </form>
         </DialogContent>

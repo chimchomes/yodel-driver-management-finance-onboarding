@@ -6,6 +6,7 @@ import { toast } from "@/hooks/use-toast";
 import { AlertTriangle, User, FileText } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { IncidentForm } from "@/components/IncidentForm";
+import { resolveDriverStatus } from "@/lib/driverStatus";
 
 interface Driver {
   id: string;
@@ -74,7 +75,7 @@ export default function Dashboard() {
     // Check if user has a driver record (use maybeSingle to avoid error if not found)
     const { data: driverData, error: driverError } = await supabase
       .from("driver_profiles")
-      .select("id, active")
+      .select("*")
       .eq("user_id", user.id)
       .maybeSingle();
 
@@ -83,12 +84,16 @@ export default function Dashboard() {
       // Don't block access if query fails - might be RLS issue
     }
 
-    // If driver record exists, check if active
+    // If driver record exists, check if active (block both inactive and deleted)
     if (driverData) {
-      if (driverData.active === false) {
+      const driverStatus = resolveDriverStatus(driverData as Record<string, unknown>);
+      if (driverStatus === "deleted" || driverStatus === "inactive") {
         toast({
           title: "Access denied",
-          description: "Your account is inactive. Please contact support.",
+          description:
+            driverStatus === "deleted"
+              ? "This account has been permanently deleted."
+              : "Your account is inactive. Please contact support.",
           variant: "destructive",
         });
         navigate("/login");
