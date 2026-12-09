@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.3";
+import { validateAccessToken } from "../_shared/gdprAccessToken.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -43,15 +44,17 @@ serve(async (req) => {
     });
 
     const body = await req.json().catch(() => ({}));
-    const tenantId = typeof body?.tenantId === "string" ? body.tenantId.trim() : "";
-    const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
-
-    if (!tenantId || !email) {
+    const accessToken = typeof body?.accessToken === "string" ? body.accessToken.trim() : "";
+    const tokenCheck = await validateAccessToken(supabaseAdmin, serviceKey, accessToken);
+    if (!tokenCheck.ok) {
       return new Response(
-        JSON.stringify({ error: "tenantId and email are required" }),
-        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+        JSON.stringify({ error: tokenCheck.error }),
+        { status: tokenCheck.status, headers: { ...corsHeaders, "Content-Type": "application/json" } },
       );
     }
+
+    const tenantId = tokenCheck.payload.tenantId;
+    const driverProfileId = tokenCheck.payload.driverProfileId;
 
     const { data: tenant, error: tenantError } = await supabaseAdmin
       .from("tenants")
@@ -71,8 +74,8 @@ serve(async (req) => {
     const { data: profile, error: profileError } = await supabaseAdmin
       .from("driver_profiles")
       .select("*")
+      .eq("id", driverProfileId)
       .eq("tenant_id", tenantId)
-      .ilike("email", email)
       .maybeSingle();
 
     if (profileError) throw profileError;

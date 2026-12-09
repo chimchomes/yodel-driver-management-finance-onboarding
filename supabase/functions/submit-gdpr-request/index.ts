@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.3";
+import { markTokenUsed, validateAccessToken } from "../_shared/gdprAccessToken.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -48,8 +49,18 @@ serve(async (req) => {
     });
 
     const body = await req.json().catch(() => ({}));
-    const tenantId = typeof body?.tenantId === "string" ? body.tenantId.trim() : "";
-    const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
+    const accessToken = typeof body?.accessToken === "string" ? body.accessToken.trim() : "";
+    const consumeToken = body?.consumeToken !== false;
+    const tokenCheck = await validateAccessToken(supabaseAdmin, serviceKey, accessToken);
+    if (!tokenCheck.ok) {
+      return new Response(
+        JSON.stringify({ error: tokenCheck.error }),
+        { status: tokenCheck.status, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+      );
+    }
+
+    const tenantId = tokenCheck.payload.tenantId;
+    const email = tokenCheck.payload.email;
     const notes =
       typeof body?.notes === "string" && body.notes.trim().length > 0 ? body.notes.trim() : null;
     const requestTypes = Array.isArray(body?.requestTypes)
@@ -113,18 +124,22 @@ serve(async (req) => {
       request_type: requestType,
       additional_text: notes,
       email,
-      email_verified: false,
+      email_verified: true,
       status: "pending",
     }));
 
     const { error: insertError } = await supabaseAdmin.from("gdpr_requests").insert(rows);
     if (insertError) throw insertError;
 
+    if (consumeToken) {
+      await markTokenUsed(supabaseAdmin, accessToken, tokenCheck.payload);
+    }
+
     return new Response(
       JSON.stringify({
         ok: true,
         count: rows.length,
-        email_verified: false,
+        email_verified: true,
         user_id: resolvedUserId,
       }),
       { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } },

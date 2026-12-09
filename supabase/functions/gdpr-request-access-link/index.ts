@@ -1,5 +1,10 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.3";
+import {
+  TOKEN_TTL_MS,
+  createSignedToken,
+  validateAccessToken,
+} from "../_shared/gdprAccessToken.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -7,92 +12,23 @@ const corsHeaders = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
-const TOKEN_TTL_MS = 30 * 60 * 1000; // 30 minutes
-const TOKEN_DOMAIN = "gdpr-access-link-v1";
+// Basic per-instance sliding-window rate limit: max 3 link requests per (tenantId, email) per 15 min
+const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
+const RATE_LIMIT_MAX_REQUESTS = 3;
+const rateLimitBuckets = new Map<string, number[]>();
 
-type AccessTokenPayload = {
-  v: 1;
-  tenantId: string;
-  companyName: string;
-  email: string;
-  driverProfileId: string;
-  exp: number;
-};
-
-function toBase64Url(bytes: Uint8Array): string {
-  let binary = "";
-  for (let i = 0; i < bytes.length; i++) {
-    binary += String.fromCharCode(bytes[i]);
-  }
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-}
-
-function fromBase64Url(input: string): Uint8Array | null {
-  try {
-    const padded = input.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - (input.length % 4)) % 4);
-    const binary = atob(padded);
-    const bytes = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i++) {
-      bytes[i] = binary.charCodeAt(i);
-    }
-    return bytes;
-  } catch {
-    return null;
-  }
-}
-
-async function hmacSign(secret: string, message: string): Promise<string> {
-  const key = await crypto.subtle.importKey(
-    "raw",
-    new TextEncoder().encode(`${TOKEN_DOMAIN}:${secret}`),
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign"],
+function isRateLimited(key: string): boolean {
+  const now = Date.now();
+  const prev = (rateLimitBuckets.get(key) || []).filter(
+    (ts) => now - ts < RATE_LIMIT_WINDOW_MS,
   );
-  const sig = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(message));
-  return toBase64Url(new Uint8Array(sig));
-}
-
-function constantTimeEqual(a: string, b: string): boolean {
-  if (a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) {
-    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  if (prev.length >= RATE_LIMIT_MAX_REQUESTS) {
+    rateLimitBuckets.set(key, prev);
+    return true;
   }
-  return diff === 0;
-}
-
-async function createSignedToken(secret: string, payload: AccessTokenPayload): Promise<string> {
-  const payloadB64 = toBase64Url(new TextEncoder().encode(JSON.stringify(payload)));
-  const sigB64 = await hmacSign(secret, payloadB64);
-  return `${payloadB64}.${sigB64}`;
-}
-
-async function verifySignedToken(secret: string, token: string): Promise<AccessTokenPayload | null> {
-  const parts = token.split(".");
-  if (parts.length !== 2) return null;
-  const [payloadB64, sigB64] = parts;
-  const expectedSig = await hmacSign(secret, payloadB64);
-  if (!constantTimeEqual(sigB64, expectedSig)) return null;
-
-  const raw = fromBase64Url(payloadB64);
-  if (!raw) return null;
-  try {
-    const parsed = JSON.parse(new TextDecoder().decode(raw)) as AccessTokenPayload;
-    if (
-      parsed?.v !== 1 ||
-      typeof parsed.tenantId !== "string" ||
-      typeof parsed.email !== "string" ||
-      typeof parsed.driverProfileId !== "string" ||
-      typeof parsed.exp !== "number"
-    ) {
-      return null;
-    }
-    if (Date.now() > parsed.exp) return null;
-    return parsed;
-  } catch {
-    return null;
-  }
+  prev.push(now);
+  rateLimitBuckets.set(key, prev);
+  return false;
 }
 
 function isDeletedProfile(profile: Record<string, unknown>): boolean {
@@ -116,6 +52,40 @@ function escapeLikePattern(str: string): string {
   return str.replace(/[\\%_]/g, (ch) => `\\${ch}`);
 }
 
+function resolveAllowedOrigin(rawOrigin: string): string {
+  const siteUrlRaw = (Deno.env.get("SITE_URL") ?? "").trim().replace(/\/+$/, "");
+  let siteOrigin = "";
+  if (siteUrlRaw) {
+    try {
+      const parsedSite = new URL(siteUrlRaw);
+      if (parsedSite.protocol === "http:" || parsedSite.protocol === "https:") {
+        siteOrigin = parsedSite.origin;
+      }
+    } catch {
+      // ignore invalid SITE_URL
+    }
+  }
+
+  let requestedOrigin = "";
+  if (rawOrigin) {
+    try {
+      const parsedReq = new URL(rawOrigin);
+      if (parsedReq.protocol === "http:" || parsedReq.protocol === "https:") {
+        requestedOrigin = parsedReq.origin;
+      }
+    } catch {
+      // ignore invalid origin
+    }
+  }
+
+  // If SITE_URL is configured, allowlist strictly against SITE_URL (defaulting to SITE_URL on mismatch)
+  if (siteOrigin) {
+    return requestedOrigin === siteOrigin ? requestedOrigin : siteOrigin;
+  }
+
+  return requestedOrigin;
+}
+
 serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
@@ -123,7 +93,8 @@ serve(async (req) => {
 
   try {
     const url = Deno.env.get("SUPABASE_URL") ?? Deno.env.get("PROJECT_URL") ?? "";
-    const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? Deno.env.get("SERVICE_ROLE_KEY") ?? "";
+    const serviceKey =
+      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? Deno.env.get("SERVICE_ROLE_KEY") ?? "";
     if (!url || !serviceKey) {
       return new Response(
         JSON.stringify({ error: "Server configuration is missing SUPABASE_URL or service key." }),
@@ -138,26 +109,18 @@ serve(async (req) => {
     const body = await req.json().catch(() => ({}));
     const mode = body?.mode === "verify" ? "verify" : "request";
 
-    // --- VERIFY MODE: validate signed link token before showing /data-request/form ---
+    // --- VERIFY MODE: validate signed link token & check gdpr_used_access_tokens ---
     if (mode === "verify") {
       const token = typeof body?.token === "string" ? body.token.trim() : "";
-      if (!token) {
+      const check = await validateAccessToken(supabaseAdmin, serviceKey, token);
+      if (!check.ok) {
         return new Response(
-          JSON.stringify({ ok: false, error: "Access link token is required." }),
-          { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+          JSON.stringify({ ok: false, error: check.error }),
+          { status: check.status, headers: { ...corsHeaders, "Content-Type": "application/json" } },
         );
       }
 
-      const payload = await verifySignedToken(serviceKey, token);
-      if (!payload) {
-        return new Response(
-          JSON.stringify({
-            ok: false,
-            error: "This access link is invalid or has expired. Please request a new link.",
-          }),
-          { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } },
-        );
-      }
+      const payload = check.payload;
 
       // Confirm driver_profiles record still exists and is not permanently deleted
       const { data: profile } = await supabaseAdmin
@@ -201,6 +164,15 @@ serve(async (req) => {
       return new Response(
         JSON.stringify({ error: "Company and email are required." }),
         { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+      );
+    }
+
+    if (isRateLimited(`${tenantId}:${email}`)) {
+      return new Response(
+        JSON.stringify({
+          error: "Too many link requests for this email. Please wait a few minutes and try again.",
+        }),
+        { status: 429, headers: { ...corsHeaders, "Content-Type": "application/json" } },
       );
     }
 
@@ -252,19 +224,7 @@ serve(async (req) => {
       );
     }
 
-    let safeOrigin = "";
-    try {
-      const parsed = new URL(rawOrigin);
-      if (parsed.protocol === "http:" || parsed.protocol === "https:") {
-        safeOrigin = parsed.origin;
-      }
-    } catch {
-      // fall through
-    }
-    if (!safeOrigin) {
-      const siteUrl = (Deno.env.get("SITE_URL") ?? "").trim();
-      safeOrigin = siteUrl.replace(/\/+$/, "");
-    }
+    const safeOrigin = resolveAllowedOrigin(rawOrigin);
     if (!safeOrigin) {
       return new Response(
         JSON.stringify({ error: "Could not determine application URL for the access link." }),

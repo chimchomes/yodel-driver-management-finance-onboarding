@@ -297,7 +297,7 @@ serve(async (req) => {
 
     const hasInactiveRole = (subjectRoles || []).some((r) => String(r.role) === "inactive");
     const isActive = driverProfile
-      ? driverProfile.active !== false && !hasInactiveRole
+      ? driverProfile.status !== "inactive" && driverProfile.active !== false && !hasInactiveRole
       : !hasInactiveRole;
     const track: "active" | "inactive" = isActive ? "active" : "inactive";
 
@@ -467,6 +467,17 @@ serve(async (req) => {
     }
 
     // --- EXECUTE MODE ---
+    if (row.status === "fulfilled") {
+      return new Response(
+        JSON.stringify({
+          ok: true,
+          status: "fulfilled",
+          alreadyFulfilled: true,
+        }),
+        { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+      );
+    }
+
     const brevoKey = (Deno.env.get("BREVO_API_KEY") ?? "").trim().replace(/^["']|["']$/g, "");
     if (!brevoKey) {
       return new Response(
@@ -490,10 +501,98 @@ serve(async (req) => {
     }
 
     const nowIso = new Date().toISOString();
+    const prevStatus = row.status as string;
+
+    // 1. Send confirmation email via Brevo FIRST — if Brevo fails, nothing has been deleted yet and admin can safely retry.
+    const fromAddress =
+      (Deno.env.get("BREVO_FROM_EMAIL") ?? "").trim().replace(/^["']|["']$/g, "") ||
+      "noreply@example.com";
+    const subject =
+      emailSubject || `Your erasure (delete my data) request (${row.id}) — fulfilled`;
+    const html =
+      emailHtml ||
+      `
+      <p>Hello,</p>
+      <p>Your <strong>Erasure (Delete Request)</strong> has been completed.</p>
+      <p><strong>Request number:</strong> ${row.id}</p>
+      <p>Your personal data has been permanently anonymized or deleted, personal files have been removed from storage, and your authentication account has been hard-deleted. This action is irreversible; returning to the platform requires full re-onboarding.</p>
+      <p>Financial records (payslips, invoices, expenses) are retained in anonymized form for 6-year UK tax compliance. System backups roll off under our 90-day retention policy.</p>
+    `;
+
+    const res = await fetch("https://api.brevo.com/v3/smtp/email", {
+      method: "POST",
+      headers: {
+        "api-key": brevoKey,
+        accept: "application/json",
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        sender: { email: fromAddress },
+        to: [{ email: row.email }],
+        subject,
+        htmlContent: html,
+        attachment: [{ name: pdfFilename, content: pdfBase64 }],
+      }),
+    });
+
+    const resBody = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      return new Response(
+        JSON.stringify({
+          error: "Brevo confirmation email failed; no data was deleted. You can safely retry.",
+          details: resBody,
+        }),
+        { status: 502, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+      );
+    }
+
+    // 2. Mark gdpr_requests as fulfilled and log email_sent + status_change BEFORE irreversible data removal.
+    const { error: updateErr } = await supabase
+      .from("gdpr_requests")
+      .update({
+        status: "fulfilled",
+        fulfilled_at: nowIso,
+        fulfilled_by: userRes.user.id,
+      })
+      .eq("id", requestId);
+
+    if (updateErr) throw updateErr;
+
+    await supabase.from("gdpr_request_events").insert([
+      {
+        request_id: requestId,
+        event_type: "email_sent",
+        action: "erasure_confirmation_email",
+        from_status: prevStatus,
+        to_status: "fulfilled",
+        actor_user_id: userRes.user.id,
+        actor_email: userRes.user.email ?? null,
+        detail: {
+          brevoMessageId: resBody?.messageId ?? null,
+          to: row.email,
+          subject,
+          pdfFilename,
+          pdfStored: false,
+        },
+        recorded: true,
+      },
+      {
+        request_id: requestId,
+        event_type: "status_change",
+        action: "mark_fulfilled",
+        from_status: prevStatus,
+        to_status: "fulfilled",
+        actor_user_id: userRes.user.id,
+        actor_email: userRes.user.email ?? null,
+        detail: { via: "execute_gdpr_erasure", fulfilled_at: nowIso },
+        recorded: true,
+      },
+    ]);
+
     let anonymizedEmail = await getNextDeletedEmail(supabase);
     const errors: string[] = [];
 
-    // 1. Anonymize personal data in place on every deleted driver profile
+    // 3. Anonymize personal data in place on every deleted driver profile
     // (preserving only operator_id and 6-year financial records)
     if (driverProfileId) {
       let updated = false;
@@ -645,12 +744,12 @@ serve(async (req) => {
       }
     }
 
-    // 4. Write audit entry linking the erased user to this erasure request
+    // 6. Write audit entry linking the erased user to this erasure request
     await supabase.from("gdpr_request_events").insert({
       request_id: requestId,
       event_type: "erase",
       action: "erasure_audit_link",
-      from_status: row.status,
+      from_status: prevStatus,
       to_status: "fulfilled",
       actor_user_id: userRes.user.id,
       actor_email: userRes.user.email ?? null,
@@ -672,94 +771,6 @@ serve(async (req) => {
       },
       recorded: true,
     });
-
-    // 5. Send confirmation email via Brevo to the original requester email
-    const fromAddress =
-      (Deno.env.get("BREVO_FROM_EMAIL") ?? "").trim().replace(/^["']|["']$/g, "") ||
-      "noreply@example.com";
-    const subject =
-      emailSubject || `Your erasure (delete my data) request (${row.id}) — fulfilled`;
-    const html =
-      emailHtml ||
-      `
-      <p>Hello,</p>
-      <p>Your <strong>Erasure (Delete Request)</strong> has been completed.</p>
-      <p><strong>Request number:</strong> ${row.id}</p>
-      <p>Your personal data has been permanently anonymized or deleted, personal files have been removed from storage, and your authentication account has been hard-deleted. This action is irreversible; returning to the platform requires full re-onboarding.</p>
-      <p>Financial records (payslips, invoices, expenses) are retained in anonymized form for 6-year UK tax compliance. System backups roll off under our 90-day retention policy.</p>
-    `;
-
-    const res = await fetch("https://api.brevo.com/v3/smtp/email", {
-      method: "POST",
-      headers: {
-        "api-key": brevoKey,
-        accept: "application/json",
-        "content-type": "application/json",
-      },
-      body: JSON.stringify({
-        sender: { email: fromAddress },
-        to: [{ email: row.email }],
-        subject,
-        htmlContent: html,
-        attachment: [{ name: pdfFilename, content: pdfBase64 }],
-      }),
-    });
-
-    const resBody = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      return new Response(
-        JSON.stringify({
-          error: "Erasure executed, but Brevo confirmation email failed",
-          details: resBody,
-          erasureErrors: errors,
-        }),
-        { status: 502, headers: { ...corsHeaders, "Content-Type": "application/json" } },
-      );
-    }
-
-    // 6. Flip gdpr_requests status to fulfilled and log email_sent + status_change
-    const prevStatus = row.status as string;
-    const { error: updateErr } = await supabase
-      .from("gdpr_requests")
-      .update({
-        status: "fulfilled",
-        fulfilled_at: nowIso,
-        fulfilled_by: userRes.user.id,
-      })
-      .eq("id", requestId);
-
-    if (updateErr) throw updateErr;
-
-    await supabase.from("gdpr_request_events").insert([
-      {
-        request_id: requestId,
-        event_type: "email_sent",
-        action: "erasure_confirmation_email",
-        from_status: prevStatus,
-        to_status: "fulfilled",
-        actor_user_id: userRes.user.id,
-        actor_email: userRes.user.email ?? null,
-        detail: {
-          brevoMessageId: resBody?.messageId ?? null,
-          to: row.email,
-          subject,
-          pdfFilename,
-          pdfStored: false,
-        },
-        recorded: true,
-      },
-      {
-        request_id: requestId,
-        event_type: "status_change",
-        action: "mark_fulfilled",
-        from_status: prevStatus,
-        to_status: "fulfilled",
-        actor_user_id: userRes.user.id,
-        actor_email: userRes.user.email ?? null,
-        detail: { via: "execute_gdpr_erasure", fulfilled_at: nowIso },
-        recorded: true,
-      },
-    ]);
 
     return new Response(
       JSON.stringify({

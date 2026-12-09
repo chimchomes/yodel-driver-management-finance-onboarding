@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.3";
+import { markTokenUsed, validateAccessToken } from "../_shared/gdprAccessToken.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -27,18 +28,23 @@ serve(async (req) => {
     });
 
     const body = await req.json().catch(() => ({}));
-    const tenantId = typeof body?.tenantId === "string" ? body.tenantId.trim() : "";
-    const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
+    const accessToken = typeof body?.accessToken === "string" ? body.accessToken.trim() : "";
+    const consumeToken = body?.consumeToken !== false;
+    const tokenCheck = await validateAccessToken(supabaseAdmin, serviceKey, accessToken);
+    if (!tokenCheck.ok) {
+      return new Response(
+        JSON.stringify({ error: tokenCheck.error }),
+        { status: tokenCheck.status, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+      );
+    }
+
+    const tenantId = tokenCheck.payload.tenantId;
+    const driverProfileId = tokenCheck.payload.driverProfileId;
+    const requestedEmail = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
     const notes =
       typeof body?.notes === "string" && body.notes.trim().length > 0 ? body.notes.trim() : null;
     const confirmedPermanent = body?.confirmedPermanent === true;
 
-    if (!tenantId || !email) {
-      return new Response(
-        JSON.stringify({ error: "tenantId and email are required" }),
-        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } },
-      );
-    }
     if (!confirmedPermanent) {
       return new Response(
         JSON.stringify({ error: "You must confirm that erasure is permanent and irreversible." }),
@@ -60,14 +66,18 @@ serve(async (req) => {
       );
     }
 
-    // Resolve driver or staff profile (active or inactive) within this tenant.
+    // Resolve driver profile by verified driverProfileId (works even if email was just rectified).
     const { data: driverProfile } = await supabaseAdmin
       .from("driver_profiles")
       .select("*")
+      .eq("id", driverProfileId)
       .eq("tenant_id", tenantId)
-      .ilike("email", email)
-      .limit(1)
       .maybeSingle();
+
+    const email =
+      (driverProfile?.email ? String(driverProfile.email).trim().toLowerCase() : "") ||
+      requestedEmail ||
+      tokenCheck.payload.email;
 
     if (
       driverProfile &&
@@ -125,13 +135,17 @@ serve(async (req) => {
         request_type: "erasure",
         additional_text: additionalText,
         email,
-        email_verified: false,
+        email_verified: true,
         status: "pending",
       })
       .select("id, status")
       .single();
 
     if (insertError || !requestRow) throw insertError ?? new Error("Failed to create erasure request");
+
+    if (consumeToken) {
+      await markTokenUsed(supabaseAdmin, accessToken, tokenCheck.payload);
+    }
 
     // Notify tenant admins in-app.
     const { data: adminRoles } = await supabaseAdmin

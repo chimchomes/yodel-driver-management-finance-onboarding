@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.3";
+import { markTokenUsed, validateAccessToken } from "../_shared/gdprAccessToken.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -58,11 +59,21 @@ serve(async (req) => {
     });
 
     const body = await req.json().catch(() => ({}));
-    const tenantId = typeof body?.tenantId === "string" ? body.tenantId.trim() : "";
-    const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
+    const accessToken = typeof body?.accessToken === "string" ? body.accessToken.trim() : "";
+    const consumeToken = body?.consumeToken !== false;
+    const tokenCheck = await validateAccessToken(supabase, serviceKey, accessToken);
+    if (!tokenCheck.ok) {
+      return new Response(
+        JSON.stringify({ error: tokenCheck.error }),
+        { status: tokenCheck.status, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+      );
+    }
+
+    const tenantId = tokenCheck.payload.tenantId;
+    const email = tokenCheck.payload.email;
     const notes =
       typeof body?.notes === "string" && body.notes.trim().length > 0 ? body.notes.trim() : null;
-    const profileId = typeof body?.profileId === "string" ? body.profileId.trim() : "";
+    const profileId = tokenCheck.payload.driverProfileId;
     const existingRequestId = typeof body?.requestId === "string" ? body.requestId.trim() : "";
     const deferEmail = body?.deferEmail === true;
     const sendEmailOnly = body?.sendEmailOnly === true;
@@ -158,6 +169,10 @@ serve(async (req) => {
         },
         recorded: true,
       });
+
+      if (consumeToken) {
+        await markTokenUsed(supabase, accessToken, tokenCheck.payload);
+      }
 
       return new Response(
         JSON.stringify({ ok: true, requestId: requestRow.id, emailId: resBody?.messageId ?? null }),
@@ -272,7 +287,7 @@ serve(async (req) => {
         request_type: "rectification",
         additional_text: additionalText,
         email,
-        email_verified: false,
+        email_verified: true,
         status: "fulfilled",
         fulfilled_at: nowIso,
         fulfilled_by: current.user_id ?? null,
@@ -392,6 +407,10 @@ serve(async (req) => {
       },
       recorded: true,
     });
+
+    if (consumeToken) {
+      await markTokenUsed(supabase, accessToken, tokenCheck.payload);
+    }
 
     return new Response(
       JSON.stringify({

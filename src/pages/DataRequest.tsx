@@ -188,12 +188,14 @@ export default function DataRequest() {
   const wantsErasure = selected.erasure;
   const otherTypes = selectedTypes.filter((t) => t !== "rectification" && t !== "erasure");
 
-  const openErasureStep = async () => {
+  const openErasureStep = async (overrideEmail?: string) => {
     const selectedTenant = tenants.find((t) => t.id === tenantId);
+    const activeEmail = (overrideEmail ?? email).trim().toLowerCase();
     const { data, error } = await supabase.functions.invoke("lookup-gdpr-profile", {
       body: {
+        accessToken,
         tenantId,
-        email: email.trim().toLowerCase(),
+        email: activeEmail,
       },
     });
 
@@ -234,6 +236,8 @@ export default function DataRequest() {
       if (otherTypes.length > 0) {
         const { data, error } = await supabase.functions.invoke("submit-gdpr-request", {
           body: {
+            accessToken,
+            consumeToken: !wantsRectification && !wantsErasure,
             tenantId,
             email: email.trim().toLowerCase(),
             notes: notes.trim() || null,
@@ -247,6 +251,7 @@ export default function DataRequest() {
       if (wantsRectification) {
         const { data, error } = await supabase.functions.invoke("lookup-gdpr-profile", {
           body: {
+            accessToken,
             tenantId,
             email: email.trim().toLowerCase(),
           },
@@ -329,6 +334,8 @@ export default function DataRequest() {
         "submit-gdpr-rectification",
         {
           body: {
+            accessToken,
+            consumeToken: false,
             tenantId,
             email: email.trim().toLowerCase(),
             notes: notes.trim() || null,
@@ -373,6 +380,8 @@ export default function DataRequest() {
         "submit-gdpr-rectification",
         {
           body: {
+            accessToken,
+            consumeToken: !wantsErasure,
             tenantId,
             email: email.trim().toLowerCase(),
             requestId,
@@ -387,13 +396,18 @@ export default function DataRequest() {
       if (emailError) throw emailError;
       if (emailed?.error) throw new Error(emailed.error);
 
+      const updatedEmail = (editFields.email || "").trim().toLowerCase();
+      if (updatedEmail && updatedEmail !== email.trim().toLowerCase()) {
+        setEmail(updatedEmail);
+      }
+
       toast({
         title: "Corrections saved",
         description: "Your profile was updated and a confirmation email was sent.",
       });
 
       if (wantsErasure) {
-        await openErasureStep();
+        await openErasureStep(updatedEmail || email);
         return;
       }
 
@@ -424,6 +438,8 @@ export default function DataRequest() {
     try {
       const { data, error } = await supabase.functions.invoke("submit-gdpr-erasure", {
         body: {
+          accessToken,
+          consumeToken: true,
           tenantId,
           email: email.trim().toLowerCase(),
           notes: notes.trim() || null,
