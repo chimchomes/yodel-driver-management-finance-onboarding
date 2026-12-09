@@ -7,7 +7,6 @@ const corsHeaders = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
-/** Mirrors scripts/gdpr-data-toolkit.config.json for edge runtime. */
 const TOOLKIT = {
   tables: [
     { name: "onboarding_sessions", userIdColumn: "user_id", export: true, delete: true },
