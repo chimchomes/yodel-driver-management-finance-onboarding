@@ -28,6 +28,8 @@ The functions to deploy already live in `supabase/functions/`. Each deployed fun
 - `send-gdpr-access-package` (requires Edge Function secret `BREVO_API_KEY`)
 - `lookup-gdpr-profile`
 - `submit-gdpr-rectification` (requires Edge Function secret `BREVO_API_KEY`)
+- `submit-gdpr-erasure`
+- `execute-gdpr-erasure` (requires Edge Function secret `BREVO_API_KEY`)
 - `fulfill-gdpr-request`
 
 `supabase/functions/_shared` is shared code used by those functions. It is not a function entrypoint and is not deployed as its own function.

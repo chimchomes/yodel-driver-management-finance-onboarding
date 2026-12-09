@@ -40,6 +40,10 @@ import {
   buildAccessPackagePdfBase64,
   type AccessPackage,
 } from "@/lib/gdprAccessPackage";
+import {
+  buildErasureReportPdfBase64,
+  type ErasurePreflight,
+} from "@/lib/gdprErasureReport";
 
 type GdprRequest = {
   id: string;
@@ -90,6 +94,11 @@ export default function DataRequestsAdmin() {
   const [accessSubject, setAccessSubject] = useState("");
   const [accessBody, setAccessBody] = useState("");
   const [accessSending, setAccessSending] = useState(false);
+  const [erasureDialogOpen, setErasureDialogOpen] = useState(false);
+  const [erasurePreflight, setErasurePreflight] = useState<ErasurePreflight | null>(null);
+  const [erasureSubject, setErasureSubject] = useState("");
+  const [erasureBody, setErasureBody] = useState("");
+  const [erasureExecuting, setErasureExecuting] = useState(false);
 
   const load = useCallback(async () => {
     if (!tenant?.id) return;
@@ -460,6 +469,111 @@ export default function DataRequestsAdmin() {
     }
   };
 
+  const openErasurePreflight = async () => {
+    if (!selected || !tenant || selected.request_type !== "erasure") return;
+    setLoading(true);
+    try {
+      const { data, error } = await supabase.functions.invoke("execute-gdpr-erasure", {
+        body: { requestId: selected.id, mode: "preflight" },
+      });
+      if (error) throw error;
+      if (data?.error) throw new Error(data.error);
+
+      const pf = data.preflight as ErasurePreflight;
+      setErasurePreflight(pf);
+      setErasureSubject(`Your Erasure (Delete Request) (${selected.id}) — fulfilled`);
+      setErasureBody(
+        [
+          "Hello,",
+          "",
+          "Your Erasure (Delete Request) has been completed.",
+          "",
+          `Request number: ${selected.id}`,
+          `Request type: Erasure (Delete Request)`,
+          `Account track: ${pf.track === "active" ? "Active user" : "Inactive user"}`,
+          "",
+          'The attached PDF is marked "REQUEST FULFILLED" and summarizes what was anonymized, permanently deleted (including storage files and authentication credentials), and retained in anonymized form for 6-year UK tax compliance.',
+          "",
+          "This action is permanent and irreversible. Returning to the platform requires full re-onboarding. System backups roll off under our 90-day retention policy.",
+        ].join("\n"),
+      );
+      setErasureDialogOpen(true);
+    } catch (err: unknown) {
+      toast({
+        title: "Pre-flight failed",
+        description: err instanceof Error ? err.message : "Could not load erasure pre-flight",
+        variant: "destructive",
+      });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const executeErasure = async () => {
+    if (!selected || !erasurePreflight) return;
+    setErasureExecuting(true);
+    try {
+      const pdfBase64 = buildErasureReportPdfBase64({
+        requestId: selected.id,
+        requesterEmail: selected.email,
+        companyName: erasurePreflight.companyName,
+        track: erasurePreflight.track,
+        operatorId: erasurePreflight.operatorId,
+        additionalText: selected.additional_text,
+        generatedAt: new Date().toISOString(),
+        anonymized: erasurePreflight.willAnonymize,
+        deleted: erasurePreflight.willDelete,
+        retained: erasurePreflight.willRetain,
+        storageFiles: erasurePreflight.storageFiles,
+        authHardDeleted: erasurePreflight.authWillDelete,
+      });
+
+      const html = erasureBody
+        .split("\n")
+        .map((line) => (line.trim() ? `<p>${line.replace(/</g, "&lt;")}</p>` : "<br/>"))
+        .join("");
+
+      const { data, error } = await supabase.functions.invoke("execute-gdpr-erasure", {
+        body: {
+          requestId: selected.id,
+          mode: "execute",
+          pdfBase64,
+          pdfFilename: `erasure-confirmation-${selected.id.slice(0, 8)}.pdf`,
+          emailSubject: erasureSubject,
+          emailHtml: html,
+        },
+      });
+      if (error) throw error;
+      if (data?.error) throw new Error(data.error);
+
+      toast({
+        title: "Erasure completed",
+        description: `Anonymized/deleted records, removed ${data.storageFilesDeleted ?? 0} file(s), and emailed ${selected.email}.`,
+      });
+      setErasureDialogOpen(false);
+      setErasurePreflight(null);
+      await load();
+      const refreshed = (
+        await supabase.from("gdpr_requests").select("*").eq("id", selected.id).maybeSingle()
+      ).data;
+      setSelected((refreshed as GdprRequest) || null);
+      const { data: eventRows } = await supabase
+        .from("gdpr_request_events")
+        .select("*")
+        .eq("request_id", selected.id)
+        .order("created_at", { ascending: true });
+      setEvents((eventRows as EvidenceEvent[]) || []);
+    } catch (err: unknown) {
+      toast({
+        title: "Erasure failed",
+        description: err instanceof Error ? err.message : "Check BREVO_API_KEY and deploy execute-gdpr-erasure",
+        variant: "destructive",
+      });
+    } finally {
+      setErasureExecuting(false);
+    }
+  };
+
   return (
     <AuthGuard allowedRoles={["admin"]}>
       <div className="mx-auto w-full max-w-6xl min-w-0 space-y-6 overflow-x-hidden p-4 md:p-6">
@@ -562,18 +676,20 @@ export default function DataRequestsAdmin() {
               )}
 
               {selected.request_type === "erasure" && (
-                <Button
-                  className="w-full sm:w-auto"
-                  variant="destructive"
-                  disabled={loading || selected.status === "fulfilled"}
-                  onClick={() => {
-                    if (confirm("Cascade-delete this subject's data and Auth user? This cannot be undone.")) {
-                      void invokeFulfill("erase");
-                    }
-                  }}
-                >
-                  Run erasure cascade
-                </Button>
+                <div className="space-y-2">
+                  <p className="break-words text-sm text-muted-foreground">
+                    Inspect the pre-flight breakdown (what will be anonymized vs deleted vs retained for
+                    6-year UK tax compliance) before permanently executing erasure and emailing confirmation.
+                  </p>
+                  <Button
+                    className="w-full sm:w-auto"
+                    variant="destructive"
+                    disabled={loading || selected.status === "fulfilled"}
+                    onClick={() => void openErasurePreflight()}
+                  >
+                    Review erasure plan
+                  </Button>
+                </div>
               )}
 
               {selected.request_type === "rectification" && (
@@ -848,6 +964,197 @@ export default function DataRequestsAdmin() {
               </Button>
               <Button disabled={accessSending || !accessPackage} onClick={() => void sendAccessPackage()}>
                 {accessSending ? "Sending…" : "Send package & mark fulfilled"}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+        <Dialog open={erasureDialogOpen} onOpenChange={setErasureDialogOpen}>
+          <DialogContent className="max-h-[90vh] w-[min(100vw-1.5rem,46rem)] max-w-3xl overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle>Erasure (Delete Request) — Pre-flight review</DialogTitle>
+              <DialogDescription>
+                Verify what will be anonymized, permanently deleted, and retained before confirming.
+                Anonymization and Auth hard-delete are one-way and irreversible.
+              </DialogDescription>
+            </DialogHeader>
+
+            {erasurePreflight && (
+              <div className="space-y-4">
+                <div className="rounded-md border border-yellow-400 bg-yellow-50 px-3 py-2 text-xs text-yellow-950">
+                  <strong>Irreversible action:</strong> Once executed, personal data is one-way
+                  anonymized to <code>Deleted User [{erasurePreflight.requestId}]</code>, storage
+                  files are removed, and Auth credentials are hard-deleted as the final step.
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <Badge variant={erasurePreflight.track === "active" ? "destructive" : "secondary"}>
+                    Track: {erasurePreflight.track === "active" ? "Active user" : "Inactive user"}
+                  </Badge>
+                  <Badge variant="outline">
+                    Operator ID: {erasurePreflight.operatorId || "None"}
+                  </Badge>
+                  <Badge variant="outline">
+                    Auth account: {erasurePreflight.authWillDelete ? "Will hard-delete" : "None linked"}
+                  </Badge>
+                  <Badge variant="outline">
+                    Storage files: {erasurePreflight.storageFiles.length}
+                  </Badge>
+                </div>
+
+                <div className="space-y-3">
+                  <div>
+                    <Label className="text-xs font-semibold">Will be anonymized (one-way)</Label>
+                    <div className="mt-1 w-full max-w-full overflow-x-auto rounded-md border">
+                      <Table className="min-w-[24rem]">
+                        <TableHeader>
+                          <TableRow>
+                            <TableHead>Target</TableHead>
+                            <TableHead>Rows</TableHead>
+                            <TableHead>Detail</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {erasurePreflight.willAnonymize.length > 0 ? (
+                            erasurePreflight.willAnonymize.map((item) => (
+                              <TableRow key={`anon-${item.target}`}>
+                                <TableCell className="text-xs font-medium">{item.target}</TableCell>
+                                <TableCell className="text-xs">{item.count}</TableCell>
+                                <TableCell className="text-xs text-muted-foreground">{item.detail}</TableCell>
+                              </TableRow>
+                            ))
+                          ) : (
+                            <TableRow>
+                              <TableCell colSpan={3} className="text-xs text-muted-foreground">
+                                None
+                              </TableCell>
+                            </TableRow>
+                          )}
+                        </TableBody>
+                      </Table>
+                    </div>
+                  </div>
+
+                  <div>
+                    <Label className="text-xs font-semibold">Will be permanently deleted</Label>
+                    <div className="mt-1 w-full max-w-full overflow-x-auto rounded-md border">
+                      <Table className="min-w-[24rem]">
+                        <TableHeader>
+                          <TableRow>
+                            <TableHead>Target</TableHead>
+                            <TableHead>Count</TableHead>
+                            <TableHead>Detail</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {erasurePreflight.willDelete.map((item) => (
+                            <TableRow key={`del-${item.target}`}>
+                              <TableCell className="text-xs font-medium">{item.target}</TableCell>
+                              <TableCell className="text-xs">{item.count}</TableCell>
+                              <TableCell className="text-xs text-muted-foreground">{item.detail}</TableCell>
+                            </TableRow>
+                          ))}
+                          <TableRow>
+                            <TableCell className="text-xs font-medium">Storage buckets</TableCell>
+                            <TableCell className="text-xs">{erasurePreflight.storageFiles.length}</TableCell>
+                            <TableCell className="text-xs text-muted-foreground">
+                              {erasurePreflight.storageFiles.length > 0
+                                ? erasurePreflight.storageFiles
+                                    .slice(0, 5)
+                                    .map((f) => `${f.bucket}/${f.path}`)
+                                    .join(", ") +
+                                  (erasurePreflight.storageFiles.length > 5
+                                    ? ` (+${erasurePreflight.storageFiles.length - 5} more)`
+                                    : "")
+                                : "No personal files in storage"}
+                            </TableCell>
+                          </TableRow>
+                          <TableRow>
+                            <TableCell className="text-xs font-medium">auth.users</TableCell>
+                            <TableCell className="text-xs">{erasurePreflight.authWillDelete ? 1 : 0}</TableCell>
+                            <TableCell className="text-xs text-muted-foreground">
+                              {erasurePreflight.authWillDelete
+                                ? "Hard-deleted as final step after anonymization and bucket cleanup"
+                                : "No auth user linked"}
+                            </TableCell>
+                          </TableRow>
+                        </TableBody>
+                      </Table>
+                    </div>
+                  </div>
+
+                  <div>
+                    <Label className="text-xs font-semibold">Will be retained (6-year UK tax / statutory)</Label>
+                    <div className="mt-1 w-full max-w-full overflow-x-auto rounded-md border">
+                      <Table className="min-w-[24rem]">
+                        <TableHeader>
+                          <TableRow>
+                            <TableHead>Target</TableHead>
+                            <TableHead>Rows</TableHead>
+                            <TableHead>Reason</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {erasurePreflight.willRetain.length > 0 ? (
+                            erasurePreflight.willRetain.map((item) => (
+                              <TableRow key={`ret-${item.target}`}>
+                                <TableCell className="text-xs font-medium">{item.target}</TableCell>
+                                <TableCell className="text-xs">{item.count}</TableCell>
+                                <TableCell className="text-xs text-muted-foreground">{item.detail}</TableCell>
+                              </TableRow>
+                            ))
+                          ) : (
+                            <TableRow>
+                              <TableCell colSpan={3} className="text-xs text-muted-foreground">
+                                No statutory financial or incident rows linked
+                              </TableCell>
+                            </TableRow>
+                          )}
+                        </TableBody>
+                      </Table>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <Label htmlFor="erasure-to">Confirmation email To (from request)</Label>
+                  <Input id="erasure-to" readOnly value={selected?.email || ""} />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="erasure-subject">Subject</Label>
+                  <Input
+                    id="erasure-subject"
+                    value={erasureSubject}
+                    onChange={(e) => setErasureSubject(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="erasure-body">Email body</Label>
+                  <Textarea
+                    id="erasure-body"
+                    className="min-h-[9rem]"
+                    value={erasureBody}
+                    onChange={(e) => setErasureBody(e.target.value)}
+                  />
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  On confirm: anonymizes personal data, deletes each storage file with an individual
+                  audit entry, hard-deletes Auth last, sends the in-memory REQUEST FULFILLED PDF, and
+                  marks the request <code>fulfilled</code>.
+                </p>
+              </div>
+            )}
+
+            <DialogFooter className="gap-2 sm:gap-0">
+              <Button variant="outline" disabled={erasureExecuting} onClick={() => setErasureDialogOpen(false)}>
+                Cancel
+              </Button>
+              <Button
+                variant="destructive"
+                disabled={erasureExecuting || !erasurePreflight}
+                onClick={() => void executeErasure()}
+              >
+                {erasureExecuting ? "Executing erasure…" : "Confirm erasure & send email"}
               </Button>
             </DialogFooter>
           </DialogContent>

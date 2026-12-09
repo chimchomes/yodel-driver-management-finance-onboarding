@@ -25,7 +25,7 @@ const REQUEST_TYPES = [
   { id: "lawful_basis", label: "Lawful basis / transparency" },
   { id: "access", label: "Access (copy of my data)" },
   { id: "rectification", label: "Rectification (correct my data)" },
-  { id: "erasure", label: "Erasure (delete my data)" },
+  { id: "erasure", label: "Erasure (Delete Request)" },
   { id: "restriction", label: "Restriction of processing" },
   { id: "portability", label: "Portability (machine-readable export)" },
   { id: "objection", label: "Objection to processing" },
@@ -40,6 +40,14 @@ interface TenantOption {
 }
 
 type ProfileFields = Record<string, string>;
+
+type ErasureLookupInfo = {
+  found: boolean;
+  companyName: string;
+  name: string | null;
+  operatorId: string | null;
+  track: "active" | "inactive";
+};
 
 const DEFAULT_EDITABLE = [
   "first_name",
@@ -57,6 +65,24 @@ const DEFAULT_EDITABLE = [
   "license_number",
 ];
 
+function ErasureWarningBanner() {
+  return (
+    <div
+      role="alert"
+      className="rounded-md border border-yellow-400 bg-yellow-50 px-3.5 py-3 text-sm text-yellow-950"
+    >
+      <p className="font-semibold">Permanent &amp; irreversible erasure</p>
+      <p className="mt-1">
+        Your personal data and sign-in credentials will be permanently removed or one-way anonymized.
+        This action is <strong>not reversible</strong> — even by administrators — and you cannot
+        return to the platform unless you complete full re-onboarding. Financial records (payslips,
+        invoices, expenses) are retained in anonymized form for 6-year UK tax compliance; backups
+        roll off under our 90-day retention policy.
+      </p>
+    </div>
+  );
+}
+
 export default function DataRequest() {
   const { toast } = useToast();
   const [tenants, setTenants] = useState<TenantOption[]>([]);
@@ -68,13 +94,15 @@ export default function DataRequest() {
   );
   const [isLoading, setIsLoading] = useState(false);
   const [submitted, setSubmitted] = useState(false);
-  const [rectificationStep, setRectificationStep] = useState<"form" | "edit">("form");
+  const [step, setStep] = useState<"form" | "rectify" | "erasure">("form");
   const [profileId, setProfileId] = useState<string | null>(null);
   const [profileUserId, setProfileUserId] = useState<string | null>(null);
   const [companyName, setCompanyName] = useState("");
   const [originalFields, setOriginalFields] = useState<ProfileFields>({});
   const [editFields, setEditFields] = useState<ProfileFields>({});
   const [editableFieldKeys, setEditableFieldKeys] = useState<string[]>(DEFAULT_EDITABLE);
+  const [erasureInfo, setErasureInfo] = useState<ErasureLookupInfo | null>(null);
+  const [erasureConfirmed, setErasureConfirmed] = useState(false);
 
   useEffect(() => {
     void (async () => {
@@ -93,7 +121,40 @@ export default function DataRequest() {
 
   const selectedTypes = REQUEST_TYPES.filter((t) => selected[t.id]).map((t) => t.id);
   const wantsRectification = selected.rectification;
-  const otherTypes = selectedTypes.filter((t) => t !== "rectification");
+  const wantsErasure = selected.erasure;
+  const otherTypes = selectedTypes.filter((t) => t !== "rectification" && t !== "erasure");
+
+  const openErasureStep = async () => {
+    const selectedTenant = tenants.find((t) => t.id === tenantId);
+    const { data, error } = await supabase.functions.invoke("lookup-gdpr-profile", {
+      body: {
+        tenantId,
+        email: email.trim().toLowerCase(),
+      },
+    });
+
+    if (!error && data && !data.error) {
+      setCompanyName(String(data.companyName || selectedTenant?.company_name || ""));
+      setErasureInfo({
+        found: true,
+        companyName: String(data.companyName || selectedTenant?.company_name || ""),
+        name: data.name ? String(data.name) : null,
+        operatorId: data.operatorId ? String(data.operatorId) : null,
+        track: data.track === "inactive" ? "inactive" : "active",
+      });
+    } else {
+      setCompanyName(selectedTenant?.company_name || "");
+      setErasureInfo({
+        found: false,
+        companyName: selectedTenant?.company_name || "",
+        name: null,
+        operatorId: null,
+        track: "inactive",
+      });
+    }
+    setErasureConfirmed(false);
+    setStep("erasure");
+  };
 
   const beginOrSubmit = async () => {
     if (!tenantId || !email.trim() || selectedTypes.length === 0) {
@@ -140,11 +201,16 @@ export default function DataRequest() {
             ? data.editableFields.map(String)
             : DEFAULT_EDITABLE,
         );
-        setRectificationStep("edit");
+        setStep("rectify");
         toast({
           title: "Profile loaded",
           description: "Review the details we hold and correct anything that is wrong.",
         });
+        return;
+      }
+
+      if (wantsErasure) {
+        await openErasureStep();
         return;
       }
 
@@ -257,16 +323,63 @@ export default function DataRequest() {
       if (emailError) throw emailError;
       if (emailed?.error) throw new Error(emailed.error);
 
-      setSubmitted(true);
-      setRectificationStep("form");
       toast({
         title: "Corrections saved",
         description: "Your profile was updated and a confirmation email was sent.",
       });
+
+      if (wantsErasure) {
+        await openErasureStep();
+        return;
+      }
+
+      setSubmitted(true);
+      setStep("form");
     } catch (err: unknown) {
       toast({
         title: "Save failed",
         description: err instanceof Error ? err.message : "Could not apply corrections",
+        variant: "destructive",
+      });
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const submitErasure = async () => {
+    if (!tenantId || !email.trim()) return;
+    if (!erasureConfirmed) {
+      toast({
+        title: "Confirmation required",
+        description: "Tick the box to confirm permanent and irreversible erasure.",
+        variant: "destructive",
+      });
+      return;
+    }
+    setIsLoading(true);
+    try {
+      const { data, error } = await supabase.functions.invoke("submit-gdpr-erasure", {
+        body: {
+          tenantId,
+          email: email.trim().toLowerCase(),
+          notes: notes.trim() || null,
+          confirmedPermanent: true,
+        },
+      });
+      if (error) throw error;
+      if (data?.error) throw new Error(data.error);
+
+      setSubmitted(true);
+      setStep("form");
+      toast({
+        title: "Erasure request submitted",
+        description:
+          "Your administrator has been notified and will review and complete erasure. You will receive a confirmation email once finished.",
+      });
+    } catch (err: unknown) {
+      toast({
+        title: "Erasure request failed",
+        description: err instanceof Error ? err.message : "Could not submit erasure request",
         variant: "destructive",
       });
     } finally {
@@ -280,9 +393,11 @@ export default function DataRequest() {
         <CardHeader className="space-y-1 px-4 sm:px-6">
           <CardTitle className="break-words text-xl sm:text-2xl">Data request</CardTitle>
           <CardDescription className="break-words">
-            {rectificationStep === "edit"
+            {step === "rectify"
               ? "Review the driver profile we hold and correct anything that is wrong."
-              : "Exercise your GDPR rights for data held by a company on this platform. Tick every right that applies."}
+              : step === "erasure"
+                ? "Confirm your Erasure (Delete Request). An administrator will run pre-flight verification before permanent removal."
+                : "Exercise your GDPR rights for data held by a company on this platform. Tick every right that applies."}
           </CardDescription>
         </CardHeader>
         <CardContent className="min-w-0 space-y-6 px-4 sm:px-6">
@@ -293,7 +408,7 @@ export default function DataRequest() {
                 <Link to="/login">Back to login</Link>
               </Button>
             </div>
-          ) : rectificationStep === "edit" ? (
+          ) : step === "rectify" ? (
             <>
               <p className="text-sm text-muted-foreground">
                 Company: {companyName || "—"} · Email: {email}
@@ -335,7 +450,88 @@ export default function DataRequest() {
                 variant="outline"
                 className="w-full"
                 disabled={isLoading}
-                onClick={() => setRectificationStep("form")}
+                onClick={() => setStep("form")}
+              >
+                Back
+              </Button>
+            </>
+          ) : step === "erasure" ? (
+            <>
+              <ErasureWarningBanner />
+
+              <div className="space-y-2 rounded-md border p-3 text-sm">
+                <p>
+                  <span className="font-medium">Company:</span> {erasureInfo?.companyName || companyName || "—"}
+                </p>
+                <p>
+                  <span className="font-medium">Email:</span> {email}
+                </p>
+                {erasureInfo?.found ? (
+                  <>
+                    <p>
+                      <span className="font-medium">Matched account:</span>{" "}
+                      {erasureInfo.name || "Driver profile"} (
+                      {erasureInfo.track === "active" ? "Active user" : "Inactive user"})
+                    </p>
+                    {erasureInfo.operatorId ? (
+                      <p className="text-xs text-muted-foreground">
+                        System Operator ID ({erasureInfo.operatorId}) will be retained for statutory
+                        financial records; all personal identifiers will be anonymized.
+                      </p>
+                    ) : null}
+                    <p className="text-xs text-muted-foreground">
+                      {erasureInfo.track === "active"
+                        ? "Active user track: personal profile, contact info, sessions, messages, storage uploads, and sign-in credentials will be deleted; financial/operational records are anonymized in place for 6-year UK tax retention."
+                        : "Inactive user track: personal details are anonymized in place to \"Deleted User [request ID]\", personal files are removed from storage, and sign-in credentials are hard-deleted; financial records stay anonymized for 6-year UK tax retention."}
+                    </p>
+                  </>
+                ) : (
+                  <p className="text-xs text-muted-foreground">
+                    No driver profile was matched directly by email. Your request will still be sent
+                    to the company administrator to check and process.
+                  </p>
+                )}
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="erasure-notes">Additional notes</Label>
+                <Textarea
+                  id="erasure-notes"
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  placeholder="Optional context for the administrator"
+                  disabled={isLoading}
+                />
+              </div>
+
+              <label className="flex min-w-0 items-start gap-3 text-sm">
+                <Checkbox
+                  checked={erasureConfirmed}
+                  onCheckedChange={(v) => setErasureConfirmed(v === true)}
+                  disabled={isLoading}
+                  className="mt-0.5 shrink-0"
+                />
+                <span className="min-w-0 break-words leading-snug">
+                  I understand my data will be permanently removed or anonymized, this cannot be
+                  reversed, and I cannot return without re-onboarding.
+                </span>
+              </label>
+
+              <Button
+                type="button"
+                variant="destructive"
+                className="w-full"
+                disabled={isLoading || !erasureConfirmed}
+                onClick={() => void submitErasure()}
+              >
+                {isLoading ? "Submitting…" : "Submit Erasure (Delete Request)"}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                className="w-full"
+                disabled={isLoading}
+                onClick={() => setStep("form")}
               >
                 Back
               </Button>
@@ -355,6 +551,8 @@ export default function DataRequest() {
                   </label>
                 ))}
               </div>
+
+              {wantsErasure && <ErasureWarningBanner />}
 
               <div className="space-y-2">
                 <Label htmlFor="notes">Additional notes</Label>
@@ -397,7 +595,9 @@ export default function DataRequest() {
                   ? "Working…"
                   : wantsRectification
                     ? "Continue to correct my data"
-                    : "Submit data request"}
+                    : wantsErasure
+                      ? "Continue to Erasure (Delete Request)"
+                      : "Submit data request"}
               </Button>
 
               <p className="text-center text-xs text-muted-foreground">

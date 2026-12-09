@@ -71,7 +71,7 @@ serve(async (req) => {
     const { data: profile, error: profileError } = await supabaseAdmin
       .from("driver_profiles")
       .select(
-        "id, user_id, active, first_name, surname, email, contact_phone, address_line_1, address_line_2, address_line_3, postcode, emergency_contact_name, emergency_contact_phone, national_insurance, passport_number, license_number, name",
+        "id, user_id, active, operator_id, first_name, surname, email, contact_phone, address_line_1, address_line_2, address_line_3, postcode, emergency_contact_name, emergency_contact_phone, national_insurance, passport_number, license_number, name",
       )
       .eq("tenant_id", tenantId)
       .ilike("email", email)
@@ -91,13 +91,30 @@ serve(async (req) => {
       fields[key] = value === null || value === undefined ? "" : String(value);
     }
 
+    let isInactiveRole = false;
+    if (profile.user_id) {
+      const { data: roles } = await supabaseAdmin
+        .from("user_roles")
+        .select("role")
+        .eq("user_id", profile.user_id)
+        .eq("tenant_id", tenantId);
+      isInactiveRole = (roles || []).some((r) => String(r.role) === "inactive");
+    }
+    const isActive = profile.active !== false && !isInactiveRole;
+
     return new Response(
       JSON.stringify({
         ok: true,
         companyName: tenant.company_name,
         profileId: profile.id,
         userId: profile.user_id,
-        active: profile.active !== false,
+        name:
+          profile.name ||
+          [profile.first_name, profile.surname].filter(Boolean).join(" ").trim() ||
+          null,
+        operatorId: profile.operator_id ?? null,
+        active: isActive,
+        track: isActive ? "active" : "inactive",
         fields,
         editableFields: PROFILE_FIELDS,
       }),
