@@ -859,6 +859,61 @@ COMMENT ON FUNCTION public.sync_driver_address() IS 'Trigger function to auto-sy
 
 
 --
+-- Name: sync_driver_profile_status(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.sync_driver_profile_status() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'public'
+    AS $$
+BEGIN
+  -- Terminal guard: once a driver profile is deleted, it can never be reactivated or changed away from deleted.
+  IF TG_OP = 'UPDATE' AND OLD.status = 'deleted' THEN
+    IF NEW.status IS DISTINCT FROM 'deleted' OR NEW.active IS TRUE THEN
+      RAISE EXCEPTION 'Deleted driver profiles are terminal and cannot be reactivated or have their status changed.';
+    END IF;
+    NEW.status := 'deleted';
+    NEW.active := false;
+    RETURN NEW;
+  END IF;
+
+  IF TG_OP = 'INSERT' THEN
+    IF NEW.status IN ('inactive', 'deleted') THEN
+      NEW.active := false;
+    ELSIF NEW.active IS FALSE THEN
+      NEW.status := 'inactive';
+      NEW.active := false;
+    ELSE
+      NEW.status := 'active';
+      NEW.active := true;
+    END IF;
+    RETURN NEW;
+  END IF;
+
+  -- UPDATE on non-deleted row:
+  -- If status was explicitly changed, derive active from status.
+  IF NEW.status IS DISTINCT FROM OLD.status THEN
+    IF NEW.status = 'active' THEN
+      NEW.active := true;
+    ELSE
+      -- Both 'inactive' and 'deleted' keep active = false
+      NEW.active := false;
+    END IF;
+  -- Otherwise if legacy code only updated active, derive status from active.
+  ELSIF NEW.active IS DISTINCT FROM OLD.active THEN
+    IF NEW.active IS TRUE THEN
+      NEW.status := 'active';
+    ELSE
+      NEW.status := 'inactive';
+    END IF;
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+
+--
 -- Name: update_updated_at_column(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -2018,6 +2073,13 @@ CREATE INDEX idx_driver_profiles_tenant ON public.driver_profiles USING btree (t
 
 
 --
+-- Name: idx_driver_profiles_tenant_status; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_driver_profiles_tenant_status ON public.driver_profiles USING btree (tenant_id, status);
+
+
+--
 -- Name: idx_driver_rates_driver_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -2302,6 +2364,13 @@ CREATE TRIGGER onboarding_role_check BEFORE INSERT OR UPDATE ON public.onboardin
 --
 
 CREATE TRIGGER sync_driver_address_trigger BEFORE INSERT OR UPDATE OF address_line_1, address_line_2, address_line_3, postcode ON public.driver_profiles FOR EACH ROW EXECUTE FUNCTION public.sync_driver_address();
+
+
+--
+-- Name: driver_profiles sync_driver_profile_status_trigger; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER sync_driver_profile_status_trigger BEFORE INSERT OR UPDATE ON public.driver_profiles FOR EACH ROW EXECUTE FUNCTION public.sync_driver_profile_status();
 
 
 --
@@ -2831,7 +2900,7 @@ CREATE POLICY dp_admin_read ON public.driver_profiles FOR SELECT USING ((public.
 -- Name: driver_profiles dp_admin_update; Type: POLICY; Schema: public; Owner: -
 --
 
-CREATE POLICY dp_admin_update ON public.driver_profiles FOR UPDATE USING ((public.is_master_admin() OR ((tenant_id = public.get_my_tenant_id()) AND public.has_any_role(ARRAY['admin'::public.app_role]))));
+CREATE POLICY dp_admin_update ON public.driver_profiles FOR UPDATE USING (((status <> 'deleted'::text) AND (public.is_master_admin() OR ((tenant_id = public.get_my_tenant_id()) AND public.has_any_role(ARRAY['admin'::public.app_role]))))) WITH CHECK (((status <> 'deleted'::text) AND (public.is_master_admin() OR ((tenant_id = public.get_my_tenant_id()) AND public.has_any_role(ARRAY['admin'::public.app_role])))));
 
 
 --
@@ -2852,7 +2921,7 @@ CREATE POLICY dp_hr_read ON public.driver_profiles FOR SELECT USING ((public.is_
 -- Name: driver_profiles dp_hr_update; Type: POLICY; Schema: public; Owner: -
 --
 
-CREATE POLICY dp_hr_update ON public.driver_profiles FOR UPDATE USING ((public.is_master_admin() OR ((tenant_id = public.get_my_tenant_id()) AND public.has_any_role(ARRAY['hr'::public.app_role]))));
+CREATE POLICY dp_hr_update ON public.driver_profiles FOR UPDATE USING (((status <> 'deleted'::text) AND (public.is_master_admin() OR ((tenant_id = public.get_my_tenant_id()) AND public.has_any_role(ARRAY['hr'::public.app_role]))))) WITH CHECK (((status <> 'deleted'::text) AND (public.is_master_admin() OR ((tenant_id = public.get_my_tenant_id()) AND public.has_any_role(ARRAY['hr'::public.app_role])))));
 
 
 --
@@ -2866,7 +2935,7 @@ CREATE POLICY dp_self_read ON public.driver_profiles FOR SELECT USING ((public.i
 -- Name: driver_profiles dp_self_update; Type: POLICY; Schema: public; Owner: -
 --
 
-CREATE POLICY dp_self_update ON public.driver_profiles FOR UPDATE USING ((public.is_master_admin() OR ((tenant_id = public.get_my_tenant_id()) AND (user_id = auth.uid())))) WITH CHECK ((public.is_master_admin() OR ((tenant_id = public.get_my_tenant_id()) AND (user_id = auth.uid()))));
+CREATE POLICY dp_self_update ON public.driver_profiles FOR UPDATE USING (((status <> 'deleted'::text) AND (public.is_master_admin() OR ((tenant_id = public.get_my_tenant_id()) AND (user_id = auth.uid()))))) WITH CHECK (((status <> 'deleted'::text) AND (public.is_master_admin() OR ((tenant_id = public.get_my_tenant_id()) AND (user_id = auth.uid())))));
 
 
 --

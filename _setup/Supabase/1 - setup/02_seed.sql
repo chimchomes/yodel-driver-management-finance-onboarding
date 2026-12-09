@@ -19,5 +19,26 @@
 
 -- (No tenant inserts. Do not add Sample Company or any other company here.)
 
+-- Backfill driver_profiles.status on any existing rows (source of truth: 07_driver_profile_status.sql)
+UPDATE public.driver_profiles
+SET status = 'deleted', active = false
+WHERE status <> 'deleted'
+  AND (
+    email ~* '^deleted[0-9]+@dsp\.com$'
+    OR email ~* '^deleted-[a-f0-9]+@anonymized\.invalid$'
+    OR lower(coalesce(name, '')) = 'deleted user deleted user'
+    OR lower(coalesce(first_name, '')) = 'deleted user'
+  );
+
+UPDATE public.driver_profiles
+SET status = 'inactive'
+WHERE status <> 'deleted'
+  AND active = false;
+
+UPDATE public.driver_profiles
+SET status = 'active', active = true
+WHERE status <> 'deleted'
+  AND (active IS TRUE OR active IS NULL);
+
 -- No-op so pasting this file into the Supabase SQL editor is not an empty query.
 SELECT '02_seed: no tenants seeded'::text AS note;
