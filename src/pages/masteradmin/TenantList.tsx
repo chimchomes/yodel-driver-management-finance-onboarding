@@ -6,7 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { Plus, Search, Building2, Eye, Pause, Play } from "lucide-react";
+import { Plus, Search, Building2, Eye } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
 import { useListPagination } from "@/hooks/useListPagination";
 import { ListPaginationBar } from "@/components/ListPaginationBar";
@@ -49,21 +49,6 @@ export default function TenantList() {
     } finally {
       setIsLoading(false);
     }
-  };
-
-  const toggleStatus = async (tenant: TenantWithCount) => {
-    const newStatus = tenant.status === "active" ? "suspended" : "active";
-    const { error } = await supabase
-      .from("tenants")
-      .update({ status: newStatus, updated_at: new Date().toISOString() })
-      .eq("id", tenant.id);
-
-    if (error) {
-      toast({ title: "Error", description: error.message, variant: "destructive" });
-      return;
-    }
-    toast({ title: "Updated", description: `${tenant.company_name} is now ${newStatus}.` });
-    loadTenants();
   };
 
   const toggleAccess = async (tenant: TenantWithCount) => {
@@ -207,18 +192,6 @@ export default function TenantList() {
                         onClick={() => toggleAccess(tenant)}
                       >
                         {tenant.access_status === "disabled" ? "Enable access" : "Disable access"}
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        onClick={() => toggleStatus(tenant)}
-                        title={tenant.status === "active" ? "Suspend" : "Activate"}
-                      >
-                        {tenant.status === "active" ? (
-                          <Pause className="h-4 w-4 text-amber-600" />
-                        ) : (
-                          <Play className="h-4 w-4 text-green-600" />
-                        )}
                       </Button>
                     </div>
                   </div>

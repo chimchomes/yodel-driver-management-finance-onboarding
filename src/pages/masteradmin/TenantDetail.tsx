@@ -76,20 +76,6 @@ export default function TenantDetail() {
     }
   };
 
-  const toggleStatus = async (newStatus: string) => {
-    const { error } = await supabase
-      .from("tenants")
-      .update({ status: newStatus, updated_at: new Date().toISOString() })
-      .eq("id", id);
-
-    if (error) {
-      toast({ title: "Error", description: error.message, variant: "destructive" });
-      return;
-    }
-    toast({ title: "Updated", description: `Tenant status changed to ${newStatus}.` });
-    loadTenantDetail();
-  };
-
   const toggleAccess = async () => {
     if (!tenant) return;
     const nextAccess = tenant.access_status === "disabled" ? "active" : "disabled";
@@ -185,15 +171,6 @@ export default function TenantDetail() {
             >
               {tenant.access_status === "disabled" ? "Enable access" : "Disable access"}
             </Button>
-            {tenant.status === "active" ? (
-              <Button variant="outline" className="border-amber-500 text-amber-700 hover:bg-amber-100" onClick={() => toggleStatus("suspended")}>
-                Suspend
-              </Button>
-            ) : (
-              <Button variant="outline" className="border-green-500 text-green-700 hover:bg-green-100" onClick={() => toggleStatus("active")}>
-                Activate
-              </Button>
-            )}
           </div>
         </div>
 
