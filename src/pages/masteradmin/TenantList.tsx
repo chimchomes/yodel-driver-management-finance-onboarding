@@ -66,6 +66,27 @@ export default function TenantList() {
     loadTenants();
   };
 
+  const toggleAccess = async (tenant: TenantWithCount) => {
+    const nextAccess = tenant.access_status === "disabled" ? "active" : "disabled";
+    const { error } = await supabase
+      .from("tenants")
+      .update({ access_status: nextAccess, updated_at: new Date().toISOString() })
+      .eq("id", tenant.id);
+
+    if (error) {
+      toast({ title: "Error", description: error.message, variant: "destructive" });
+      return;
+    }
+    toast({
+      title: "Updated",
+      description:
+        nextAccess === "disabled"
+          ? `${tenant.company_name} access is now disabled.`
+          : `${tenant.company_name} access is now active.`,
+    });
+    loadTenants();
+  };
+
   const statusColor = (status: string) => {
     switch (status) {
       case "active": return "bg-green-100 text-green-800 border-green-200";
@@ -155,6 +176,16 @@ export default function TenantList() {
                     <Badge variant="outline" className={statusColor(tenant.status)}>
                       {tenant.status}
                     </Badge>
+                    <Badge
+                      variant="outline"
+                      className={
+                        tenant.access_status === "disabled"
+                          ? "bg-red-100 text-red-800 border-red-200"
+                          : "bg-green-100 text-green-800 border-green-200"
+                      }
+                    >
+                      {tenant.access_status === "disabled" ? "Access disabled" : "Access active"}
+                    </Badge>
                     <span className="text-sm text-muted-foreground whitespace-nowrap">
                       {tenant.user_count} users
                     </span>
@@ -169,6 +200,13 @@ export default function TenantList() {
                         title="View details"
                       >
                         <Eye className="h-4 w-4" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => toggleAccess(tenant)}
+                      >
+                        {tenant.access_status === "disabled" ? "Enable access" : "Disable access"}
                       </Button>
                       <Button
                         variant="ghost"

@@ -84,3 +84,12 @@ WITH CHECK (
 
 COMMENT ON TABLE public.gdpr_requests IS
   'GDPR data-subject requests. RLS: self insert/select; tenant admin select/update only. No master_admin policy.';
+
+DROP POLICY IF EXISTS tenant_access_active ON public.gdpr_requests;
+CREATE POLICY tenant_access_active
+ON public.gdpr_requests
+AS RESTRICTIVE
+FOR ALL
+TO authenticated
+USING ((SELECT public.caller_tenant_is_active()))
+WITH CHECK ((SELECT public.caller_tenant_is_active()));

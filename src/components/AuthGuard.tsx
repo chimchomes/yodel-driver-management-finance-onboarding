@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useTenant } from "@/contexts/TenantContext";
+import { rejectIfTenantDisabled } from "@/lib/tenantAccess";
 
 interface AuthGuardProps {
   children: React.ReactNode;
@@ -34,6 +35,11 @@ export const AuthGuard = ({ children, allowedRoles, requireMasterAdmin }: AuthGu
       
       if (!session) {
         navigate("/login");
+        return;
+      }
+
+      if (await rejectIfTenantDisabled()) {
+        setHasAccess(false);
         return;
       }
 

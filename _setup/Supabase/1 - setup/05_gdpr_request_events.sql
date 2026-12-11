@@ -121,3 +121,12 @@ EXECUTE FUNCTION public.gdpr_requests_log_submitted();
 
 COMMENT ON TABLE public.gdpr_request_events IS
   'Timestamped phase log for GDPR requests. recorded=true means written at action time (compliance evidence).';
+
+DROP POLICY IF EXISTS tenant_access_active ON public.gdpr_request_events;
+CREATE POLICY tenant_access_active
+ON public.gdpr_request_events
+AS RESTRICTIVE
+FOR ALL
+TO authenticated
+USING ((SELECT public.caller_tenant_is_active()))
+WITH CHECK ((SELECT public.caller_tenant_is_active()));

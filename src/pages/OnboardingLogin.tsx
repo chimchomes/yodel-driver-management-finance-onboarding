@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -7,6 +7,7 @@ import { Label } from "@/components/ui/label";
 import { toast } from "@/hooks/use-toast";
 import { Lock, LogIn } from "lucide-react";
 import { PasswordChangePrompt } from "@/components/PasswordChangePrompt";
+import { rejectIfTenantDisabled, showTenantDisabledNotice } from "@/lib/tenantAccess";
 
 export default function OnboardingLogin() {
   const navigate = useNavigate();
@@ -15,6 +16,10 @@ export default function OnboardingLogin() {
   const [password, setPassword] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [showPasswordChange, setShowPasswordChange] = useState(false);
+
+  useEffect(() => {
+    showTenantDisabledNotice();
+  }, []);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -53,6 +58,12 @@ export default function OnboardingLogin() {
           description: "Enter the eight-digit code sent to your email before you can log in.",
           variant: "destructive",
         });
+        return;
+      }
+
+      if (await rejectIfTenantDisabled()) {
+        showTenantDisabledNotice();
+        setIsLoading(false);
         return;
       }
 

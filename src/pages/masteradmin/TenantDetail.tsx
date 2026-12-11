@@ -90,6 +90,28 @@ export default function TenantDetail() {
     loadTenantDetail();
   };
 
+  const toggleAccess = async () => {
+    if (!tenant) return;
+    const nextAccess = tenant.access_status === "disabled" ? "active" : "disabled";
+    const { error } = await supabase
+      .from("tenants")
+      .update({ access_status: nextAccess, updated_at: new Date().toISOString() })
+      .eq("id", id);
+
+    if (error) {
+      toast({ title: "Error", description: error.message, variant: "destructive" });
+      return;
+    }
+    toast({
+      title: "Updated",
+      description:
+        nextAccess === "disabled"
+          ? "Company access is now disabled."
+          : "Company access is now active.",
+    });
+    loadTenantDetail();
+  };
+
   const updateField = (field: string, value: any) => {
     setEditForm(prev => ({ ...prev, [field]: value }));
   };
@@ -137,11 +159,32 @@ export default function TenantDetail() {
                 <Badge variant="outline" className={statusColor(tenant.status)}>
                   {tenant.status}
                 </Badge>
+                <Badge
+                  variant="outline"
+                  className={
+                    tenant.access_status === "disabled"
+                      ? "bg-red-100 text-red-800"
+                      : "bg-green-100 text-green-800"
+                  }
+                >
+                  {tenant.access_status === "disabled" ? "Access disabled" : "Access active"}
+                </Badge>
               </div>
               <p className="text-muted-foreground mt-1">{tenant.primary_email}</p>
             </div>
           </div>
           <div className="flex gap-2">
+            <Button
+              variant="outline"
+              className={
+                tenant.access_status === "disabled"
+                  ? "border-green-500 text-green-700 hover:bg-green-100"
+                  : "border-red-500 text-red-700 hover:bg-red-100"
+              }
+              onClick={toggleAccess}
+            >
+              {tenant.access_status === "disabled" ? "Enable access" : "Disable access"}
+            </Button>
             {tenant.status === "active" ? (
               <Button variant="outline" className="border-amber-500 text-amber-700 hover:bg-amber-100" onClick={() => toggleStatus("suspended")}>
                 Suspend

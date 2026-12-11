@@ -79,6 +79,10 @@ DECLARE
   v_actor_tenant_id UUID;
   v_target_tenant_id UUID;
 BEGIN
+  IF NOT public.caller_tenant_is_active() THEN
+    RAISE EXCEPTION 'This company is disabled. Please contact your admin.';
+  END IF;
+
   IF NOT has_role(auth.uid(), 'admin')
      AND NOT has_role(auth.uid(), 'hr')
      AND NOT has_role(auth.uid(), 'master_admin') THEN
@@ -143,6 +147,10 @@ CREATE FUNCTION public.backfill_missing_driver_records() RETURNS void
     SET search_path TO 'public'
     AS $$
 BEGIN
+  IF NOT public.caller_tenant_is_active() THEN
+    RAISE EXCEPTION 'This company is disabled. Please contact your admin.';
+  END IF;
+
   -- Insert driver_profiles for users with driver role who don't have one
   INSERT INTO driver_profiles (user_id, email, name, active, created_at)
   SELECT 
@@ -195,6 +203,10 @@ CREATE FUNCTION public.complete_onboarding(p_session_id uuid) RETURNS void
 DECLARE
   v_session RECORD;
 BEGIN
+  IF NOT public.caller_tenant_is_active() THEN
+    RAISE EXCEPTION 'This company is disabled. Please contact your admin.';
+  END IF;
+
   -- Get the onboarding session
   SELECT * INTO v_session
   FROM public.onboarding_sessions
@@ -373,6 +385,10 @@ DECLARE
   v_tenant_id UUID;
   v_is_master BOOLEAN;
 BEGIN
+  IF NOT public.caller_tenant_is_active() THEN
+    RAISE EXCEPTION 'This company is disabled. Please contact your admin.';
+  END IF;
+
   v_is_master := is_master_admin();
 
   IF NOT v_is_master AND NOT has_role(auth.uid(), 'admin') THEN
@@ -539,6 +555,49 @@ $$;
 
 
 --
+-- Name: my_tenant_access_status(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.my_tenant_access_status() RETURNS text
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  SELECT CASE
+    WHEN (SELECT auth.uid()) IS NULL THEN NULL::text
+    WHEN public.is_master_admin() THEN 'active'::text
+    ELSE (
+      SELECT t.access_status
+      FROM public.user_roles ur
+      JOIN public.tenants t ON t.id = ur.tenant_id
+      WHERE ur.user_id = (SELECT auth.uid())
+        AND ur.tenant_id IS NOT NULL
+      ORDER BY CASE WHEN t.access_status = 'disabled' THEN 0 ELSE 1 END
+      LIMIT 1
+    )
+  END;
+$$;
+
+COMMENT ON FUNCTION public.my_tenant_access_status() IS 'Caller tenant access_status (active or disabled). Master admins get active. Null when the caller has no tenant.';
+
+
+--
+-- Name: caller_tenant_is_active(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.caller_tenant_is_active() RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  SELECT COALESCE(public.my_tenant_access_status(), 'active') IS DISTINCT FROM 'disabled';
+$$;
+
+REVOKE ALL ON FUNCTION public.my_tenant_access_status() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.caller_tenant_is_active() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.my_tenant_access_status() TO authenticated;
+GRANT EXECUTE ON FUNCTION public.caller_tenant_is_active() TO authenticated;
+
+
+--
 -- Name: log_activity(text, text, uuid, jsonb); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -551,6 +610,10 @@ DECLARE
   v_user_email TEXT;
   v_tenant_id UUID;
 BEGIN
+  IF NOT public.caller_tenant_is_active() THEN
+    RAISE EXCEPTION 'This company is disabled. Please contact your admin.';
+  END IF;
+
   -- Resolve caller email (nullable for service flows).
   SELECT email INTO v_user_email
   FROM auth.users
@@ -697,6 +760,10 @@ CREATE FUNCTION public.remove_user_role(p_user_id uuid, p_role public.app_role) 
 DECLARE
   v_actor_tenant_id UUID;
 BEGIN
+  IF NOT public.caller_tenant_is_active() THEN
+    RAISE EXCEPTION 'This company is disabled. Please contact your admin.';
+  END IF;
+
   IF NOT has_role(auth.uid(), 'admin')
      AND NOT has_role(auth.uid(), 'hr')
      AND NOT has_role(auth.uid(), 'master_admin') THEN
@@ -741,6 +808,10 @@ DECLARE
   v_source text;
   v_key text;
 BEGIN
+  IF NOT public.caller_tenant_is_active() THEN
+    RAISE EXCEPTION 'This company is disabled. Please contact your admin.';
+  END IF;
+
   SELECT dr.rate INTO v_rate
   FROM public.driver_rates dr
   WHERE dr.tenant_id = p_tenant_id
@@ -1648,7 +1719,7 @@ CREATE VIEW public.role_profiles AS
     sp.contact_phone
    FROM (public.user_roles ur
      JOIN public.staff_profiles sp ON (((sp.user_id = ur.user_id) AND (sp.tenant_id = ur.tenant_id))))
-  WHERE (ur.role = ANY (ARRAY['admin'::public.app_role, 'hr'::public.app_role, 'finance'::public.app_role]))
+  WHERE ((ur.role = ANY (ARRAY['admin'::public.app_role, 'hr'::public.app_role, 'finance'::public.app_role])) AND public.caller_tenant_is_active())
 UNION ALL
  SELECT ur.user_id,
     ur.role,
@@ -1660,7 +1731,7 @@ UNION ALL
     dp.contact_phone
    FROM (public.user_roles ur
      JOIN public.driver_profiles dp ON (((dp.user_id = ur.user_id) AND (dp.tenant_id = ur.tenant_id))))
-  WHERE (ur.role = 'driver'::public.app_role);
+  WHERE ((ur.role = 'driver'::public.app_role) AND public.caller_tenant_is_active());
 
 
 --
@@ -1694,13 +1765,17 @@ CREATE TABLE public.tenants (
     country text DEFAULT 'United Kingdom'::text,
     logo_url text,
     status text DEFAULT 'active'::text NOT NULL,
+    access_status text DEFAULT 'active'::text NOT NULL,
     subscription_plan text DEFAULT 'standard'::text,
     max_users integer DEFAULT 50,
     created_at timestamp with time zone DEFAULT now(),
     updated_at timestamp with time zone DEFAULT now(),
     created_by uuid,
-    CONSTRAINT tenants_status_check CHECK ((status = ANY (ARRAY['active'::text, 'suspended'::text, 'onboarding'::text, 'cancelled'::text])))
+    CONSTRAINT tenants_status_check CHECK ((status = ANY (ARRAY['active'::text, 'suspended'::text, 'onboarding'::text, 'cancelled'::text]))),
+    CONSTRAINT tenants_access_status_check CHECK ((access_status = ANY (ARRAY['active'::text, 'disabled'::text])))
 );
+
+COMMENT ON COLUMN public.tenants.access_status IS 'Whether this company can use the app: active (default) or disabled. Disabled blocks login and tenant data access. Separate from status (active, suspended, onboarding, cancelled).';
 
 
 --
@@ -3264,7 +3339,7 @@ ALTER TABLE public.tenants ENABLE ROW LEVEL SECURITY;
 -- Name: tenants tenants_authenticated_active_read; Type: POLICY; Schema: public; Owner: -
 --
 
-CREATE POLICY tenants_authenticated_active_read ON public.tenants FOR SELECT TO authenticated USING ((status = 'active'::text));
+CREATE POLICY tenants_authenticated_active_read ON public.tenants FOR SELECT TO authenticated USING (((status = 'active'::text) AND (access_status = 'active'::text)));
 
 
 --
@@ -3403,6 +3478,50 @@ CREATE POLICY weekly_pay_admin_finance ON public."WEEKLY_PAY" USING ((public.is_
 CREATE POLICY weekly_pay_driver_read ON public."WEEKLY_PAY" FOR SELECT USING ((public.is_master_admin() OR ((tenant_id = public.get_my_tenant_id()) AND (EXISTS ( SELECT 1
    FROM public.driver_profiles d
   WHERE ((d.user_id = auth.uid()) AND (d.operator_id = "WEEKLY_PAY".operator_id)))))));
+
+
+--
+-- Disabled companies cannot read or write tenant data.
+-- Master admins stay allowed via caller_tenant_is_active().
+--
+
+DO $policy$
+DECLARE
+  rel regclass;
+BEGIN
+  FOREACH rel IN ARRAY ARRAY[
+    'public."ADJUSTMENT_DETAIL"'::regclass,
+    'public."ADJUSTMENT_SUMMARY"'::regclass,
+    'public."DAILY_PAY_QTY"'::regclass,
+    'public."DAILY_PAY_SUMMARY"'::regclass,
+    'public."WEEKLY_PAY"'::regclass,
+    'public.activity_logs'::regclass,
+    'public.driver_profiles'::regclass,
+    'public.driver_rates'::regclass,
+    'public.driver_training_progress'::regclass,
+    'public.incident_comments'::regclass,
+    'public.incidents'::regclass,
+    'public.internal_expenses'::regclass,
+    'public.invoices'::regclass,
+    'public.notification_settings'::regclass,
+    'public.notifications'::regclass,
+    'public.onboarding_sessions'::regclass,
+    'public.payslips'::regclass,
+    'public.staff_profiles'::regclass,
+    'public.tenants'::regclass,
+    'public.tour_rates'::regclass,
+    'public.training_items'::regclass,
+    'public.user_roles'::regclass
+  ]
+  LOOP
+    EXECUTE format('DROP POLICY IF EXISTS tenant_access_active ON %s', rel);
+    EXECUTE format(
+      'CREATE POLICY tenant_access_active ON %s AS RESTRICTIVE FOR ALL TO authenticated USING ((SELECT public.caller_tenant_is_active())) WITH CHECK ((SELECT public.caller_tenant_is_active()))',
+      rel
+    );
+  END LOOP;
+END
+$policy$;
 
 
 --
@@ -3846,6 +3965,16 @@ WITH CHECK (
   AND (storage.foldername(name))[1] = (SELECT auth.uid())::text
 );
 
+-- Disabled companies cannot read or write stored files. Master admins stay allowed.
+DROP POLICY IF EXISTS tenant_access_active ON storage.objects;
+CREATE POLICY tenant_access_active
+ON storage.objects
+AS RESTRICTIVE
+FOR ALL
+TO authenticated
+USING ((SELECT public.caller_tenant_is_active()))
+WITH CHECK ((SELECT public.caller_tenant_is_active()));
+
 -- END 03_storage.sql
 
 -- ============================================================================
@@ -3937,6 +4066,15 @@ WITH CHECK (
 
 COMMENT ON TABLE public.gdpr_requests IS
   'GDPR data-subject requests. RLS: self insert/select; tenant admin select/update only. No master_admin policy.';
+
+DROP POLICY IF EXISTS tenant_access_active ON public.gdpr_requests;
+CREATE POLICY tenant_access_active
+ON public.gdpr_requests
+AS RESTRICTIVE
+FOR ALL
+TO authenticated
+USING ((SELECT public.caller_tenant_is_active()))
+WITH CHECK ((SELECT public.caller_tenant_is_active()));
 
 -- END 04_gdpr_requests.sql
 
@@ -4066,6 +4204,15 @@ EXECUTE FUNCTION public.gdpr_requests_log_submitted();
 
 COMMENT ON TABLE public.gdpr_request_events IS
   'Timestamped phase log for GDPR requests. recorded=true means written at action time (compliance evidence).';
+
+DROP POLICY IF EXISTS tenant_access_active ON public.gdpr_request_events;
+CREATE POLICY tenant_access_active
+ON public.gdpr_request_events
+AS RESTRICTIVE
+FOR ALL
+TO authenticated
+USING ((SELECT public.caller_tenant_is_active()))
+WITH CHECK ((SELECT public.caller_tenant_is_active()));
 
 -- END 05_gdpr_request_events.sql
 

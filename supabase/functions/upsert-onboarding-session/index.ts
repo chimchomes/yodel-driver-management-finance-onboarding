@@ -2,6 +2,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.3";
 import { z } from "https://deno.land/x/zod@v3.22.4/mod.ts";
 import { assertDriverOnboardingFields } from "../_shared/ukValidation.ts";
+import { tenantAccessDeniedResponse, tenantIdAccessDeniedResponse } from "../_shared/tenantAccess.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -175,6 +176,11 @@ serve(async (req) => {
       }
     );
 
+    if (tenant_id) {
+      const blockedTenant = await tenantIdAccessDeniedResponse(supabaseAdmin, tenant_id, corsHeaders);
+      if (blockedTenant) return blockedTenant;
+    }
+
     // 1) Ensure user exists or create it
     let targetUserId: string | null = null;
     let createdUser = false;
@@ -185,6 +191,11 @@ serve(async (req) => {
       console.error("listUsers error", listErr);
     }
     targetUserId = list?.users.find((u) => u.email?.toLowerCase() === email.toLowerCase())?.id ?? null;
+
+    if (targetUserId) {
+      const blockedUser = await tenantAccessDeniedResponse(supabaseAdmin, targetUserId, corsHeaders);
+      if (blockedUser) return blockedUser;
+    }
 
     if (!targetUserId) {
       // Generate a secure random password

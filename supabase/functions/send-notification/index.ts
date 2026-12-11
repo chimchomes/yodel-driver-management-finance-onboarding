@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.3";
+import { tenantAccessDeniedResponse } from "../_shared/tenantAccess.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -40,6 +41,9 @@ serve(async (req) => {
     }
 
     const caller = userRes.user;
+
+    const accessDenied = await tenantAccessDeniedResponse(supabase, caller.id, corsHeaders);
+    if (accessDenied) return accessDenied;
 
     // Parse body
     const { title, body: content, kind = 'message', driverIds, recipientId, recipientIds, recipientRole } = await req.json();

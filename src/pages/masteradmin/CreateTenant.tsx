@@ -76,6 +76,7 @@ export default function CreateTenant() {
           postcode: form.postcode || null,
           country: form.country,
           status: "active",
+          access_status: "active",
         })
         .select()
         .single();

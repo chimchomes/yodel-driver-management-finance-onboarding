@@ -28,8 +28,9 @@ serve(async (req) => {
 
     const { data, error } = await supabaseAdmin
       .from("tenants")
-      .select("id, company_name, status")
+      .select("id, company_name, status, access_status")
       .in("status", ["active", "onboarding"])
+      .eq("access_status", "active")
       .order("company_name", { ascending: true });
 
     if (error) throw error;

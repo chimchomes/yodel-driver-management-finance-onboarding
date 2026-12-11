@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState, useCallback, ReactNode } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { rejectIfTenantDisabled } from "@/lib/tenantAccess";
 
 export interface Tenant {
   id: string;
@@ -20,6 +21,7 @@ export interface Tenant {
   country: string | null;
   logo_url: string | null;
   status: string;
+  access_status?: string | null;
   subscription_plan: string | null;
   max_users: number | null;
   created_at?: string;
@@ -41,6 +43,13 @@ export const TenantProvider = ({ children }: { children: ReactNode }) => {
 
   const loadTenantData = useCallback(async () => {
     try {
+      if (await rejectIfTenantDisabled()) {
+        setTenant(null);
+        setIsMasterAdmin(false);
+        setIsLoading(false);
+        return;
+      }
+
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) {
         setTenant(null);
@@ -97,7 +106,17 @@ export const TenantProvider = ({ children }: { children: ReactNode }) => {
       loadTenantData();
     });
 
-    return () => subscription.unsubscribe();
+    const onVisible = () => {
+      if (document.visibilityState === "visible") {
+        loadTenantData();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisible);
+
+    return () => {
+      subscription.unsubscribe();
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, [loadTenantData]);
 
   return (

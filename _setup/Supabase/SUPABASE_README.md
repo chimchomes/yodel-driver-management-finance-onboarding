@@ -8,7 +8,7 @@ Change the passwords below before any live project. Do not commit real productio
 
 ## Run order
 
-1. `supabase/1 - setup/01_schema.sql` — schema dump. Apply this before anything else. It defines `app_role` (`admin`, `dispatcher`, `driver`, `onboarding`, `finance`, `hr`, `inactive`, `route-admin`, `master_admin`) and tenant `status` (`active`, `suspended`, `onboarding`, `cancelled`).
+1. `supabase/1 - setup/01_schema.sql` — schema dump. Apply this before anything else. It defines `app_role` (`admin`, `dispatcher`, `driver`, `onboarding`, `finance`, `hr`, `inactive`, `route-admin`, `master_admin`), tenant `status` (`active`, `suspended`, `onboarding`, `cancelled`), and tenant `access_status` (`active`, `disabled`, default `active`). `access_status` controls whether the company can use the app. `disabled` blocks login and tenant data. It is separate from `status`.
 2. `supabase/1 - setup/02_seed.sql` — app defaults and operational data. This is where real tenant and app default data lives. Today it inserts only the Sample Company tenant (`22222222-2222-4222-8222-222222222222`, status `active`). The account scripts attach to that tenant. It does not insert users, identities, roles, or profiles.
 3. `supabase/1 - setup/03_storage.sql` — empty buckets and storage policies. It creates driver-documents (private) and delivery-files (public read), plus storage policies. Run it after the schema (helpers must exist). It can run before or after the tenant seed.
 4. `supabase/2 - users/04_seed_master_admin.sql` — master admin account.

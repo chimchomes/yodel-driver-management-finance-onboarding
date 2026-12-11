@@ -377,3 +377,13 @@ WITH CHECK (
   AND (SELECT public.has_any_role(ARRAY['driver'::public.app_role]))
   AND (storage.foldername(name))[1] = (SELECT auth.uid())::text
 );
+
+-- Disabled companies cannot read or write stored files. Master admins stay allowed.
+DROP POLICY IF EXISTS tenant_access_active ON storage.objects;
+CREATE POLICY tenant_access_active
+ON storage.objects
+AS RESTRICTIVE
+FOR ALL
+TO authenticated
+USING ((SELECT public.caller_tenant_is_active()))
+WITH CHECK ((SELECT public.caller_tenant_is_active()));
