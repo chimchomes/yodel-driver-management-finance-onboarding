@@ -612,6 +612,33 @@ const OnboardingFormOwn = ({ existingSession }: Props) => {
           setCurrentStep(currentStep + 1);
         }
       } else if (currentStep === totalSteps) {
+        const adminEmail = (values.admin_email || "").trim().toLowerCase();
+        const confirmAdminEmail = (values.confirm_admin_email || "").trim().toLowerCase();
+        const tempPassword = values.temporary_password || "";
+        if (
+          !(values.admin_first_name || "").trim() ||
+          !(values.admin_surname || "").trim() ||
+          !adminEmail ||
+          !confirmAdminEmail ||
+          tempPassword.length < 8
+        ) {
+          toast({
+            title: "First admin required",
+            description: "Fill in first name, surname, admin email, confirm admin email, and temporary password.",
+            variant: "destructive",
+          });
+          setIsSubmitting(false);
+          return;
+        }
+        if (adminEmail !== confirmAdminEmail) {
+          toast({
+            title: "Admin emails do not match",
+            description: "Confirm admin email must match admin email.",
+            variant: "destructive",
+          });
+          setIsSubmitting(false);
+          return;
+        }
         if (!privacyConsent) {
           toast({
             title: "Consent required",
