@@ -14,13 +14,13 @@ const accountSchema = z
   .object({
     first_name: z.string().min(2, "First name must be at least 2 characters").max(100, "First name is too long"),
     surname: z.string().min(2, "Surname must be at least 2 characters").max(100, "Surname is too long"),
-    email: z.string().email("Please enter a valid admin email address").max(255, "Email is too long"),
-    confirm_admin_email: z.string().email("Please confirm the admin email address").max(255, "Email is too long"),
-    password: z.string().min(8, "Temporary password must be at least 8 characters"),
+    email: z.string().email("Please enter a valid email address").max(255, "Email is too long"),
+    password: z.string().min(8, "Password must be at least 8 characters"),
+    confirm_password: z.string().min(8, "Confirm your password"),
   })
-  .refine((vals) => vals.email.trim().toLowerCase() === vals.confirm_admin_email.trim().toLowerCase(), {
-    path: ["confirm_admin_email"],
-    message: "Admin emails do not match",
+  .refine((vals) => vals.password === vals.confirm_password, {
+    path: ["confirm_password"],
+    message: "Passwords do not match",
   });
 
 type AccountFormData = z.infer<typeof accountSchema>;
@@ -110,30 +110,26 @@ export default function CreateOnboardingAccount() {
           </p>
 
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-            <div className="space-y-1 border-b border-border pb-2">
-              <h2 className="text-sm font-semibold tracking-tight">First admin</h2>
-              <p className="text-xs text-muted-foreground">Confirm your details and temporary password.</p>
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="first_name">
-                First name <span className="text-destructive">*</span>
-              </Label>
-              <Input id="first_name" type="text" placeholder="John" {...register("first_name")} disabled={isLoading} />
-              {errors.first_name && <p className="text-sm text-destructive">{errors.first_name.message}</p>}
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="surname">
-                Surname <span className="text-destructive">*</span>
-              </Label>
-              <Input id="surname" type="text" placeholder="Doe" {...register("surname")} disabled={isLoading} />
-              {errors.surname && <p className="text-sm text-destructive">{errors.surname.message}</p>}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="first_name">
+                  First Name <span className="text-destructive">*</span>
+                </Label>
+                <Input id="first_name" type="text" placeholder="John" {...register("first_name")} disabled={isLoading} />
+                {errors.first_name && <p className="text-sm text-destructive">{errors.first_name.message}</p>}
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="surname">
+                  Surname <span className="text-destructive">*</span>
+                </Label>
+                <Input id="surname" type="text" placeholder="Doe" {...register("surname")} disabled={isLoading} />
+                {errors.surname && <p className="text-sm text-destructive">{errors.surname.message}</p>}
+              </div>
             </div>
 
             <div className="space-y-2">
               <Label htmlFor="email">
-                Admin email <span className="text-destructive">*</span>
+                Email Address <span className="text-destructive">*</span>
               </Label>
               <Input
                 id="email"
@@ -146,36 +142,37 @@ export default function CreateOnboardingAccount() {
               {errors.email && <p className="text-sm text-destructive">{errors.email.message}</p>}
             </div>
 
-            <div className="space-y-2">
-              <Label htmlFor="confirm_admin_email">
-                Confirm admin email <span className="text-destructive">*</span>
-              </Label>
-              <Input
-                id="confirm_admin_email"
-                type="email"
-                placeholder="you@example.com"
-                autoComplete="email"
-                {...register("confirm_admin_email")}
-                disabled={isLoading}
-              />
-              {errors.confirm_admin_email && (
-                <p className="text-sm text-destructive">{errors.confirm_admin_email.message}</p>
-              )}
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="password">
-                Temporary password <span className="text-destructive">*</span>
-              </Label>
-              <Input
-                id="password"
-                type="password"
-                placeholder="••••••••"
-                autoComplete="new-password"
-                {...register("password")}
-                disabled={isLoading}
-              />
-              {errors.password && <p className="text-sm text-destructive">{String(errors.password.message)}</p>}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="password">
+                  Password <span className="text-destructive">*</span>
+                </Label>
+                <Input
+                  id="password"
+                  type="password"
+                  placeholder="••••••••"
+                  autoComplete="new-password"
+                  {...register("password")}
+                  disabled={isLoading}
+                />
+                {errors.password && <p className="text-sm text-destructive">{String(errors.password.message)}</p>}
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="confirm_password">
+                  Confirm Password <span className="text-destructive">*</span>
+                </Label>
+                <Input
+                  id="confirm_password"
+                  type="password"
+                  placeholder="••••••••"
+                  autoComplete="new-password"
+                  {...register("confirm_password")}
+                  disabled={isLoading}
+                />
+                {errors.confirm_password && (
+                  <p className="text-sm text-destructive">{String(errors.confirm_password.message)}</p>
+                )}
+              </div>
             </div>
 
             <Button type="submit" className="w-full" disabled={isLoading}>

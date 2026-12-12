@@ -31,6 +31,7 @@ const emptyForm = {
   admin_first_name: "",
   admin_surname: "",
   admin_email: "",
+  confirm_admin_email: "",
   admin_password: "",
 };
 
@@ -69,10 +70,28 @@ export default function Subscribe() {
       });
       return;
     }
-    if (!form.admin_first_name || !form.admin_surname || !form.admin_email) {
+    if (!form.admin_first_name || !form.admin_surname || !form.admin_email || !form.confirm_admin_email) {
       toast({
         title: "Missing admin details",
-        description: "Admin name and email are required.",
+        description: "Admin name, email, confirm email, and temporary password are required.",
+        variant: "destructive",
+      });
+      return;
+    }
+    const adminEmail = form.admin_email.trim().toLowerCase();
+    const confirmAdminEmail = form.confirm_admin_email.trim().toLowerCase();
+    if (adminEmail !== confirmAdminEmail) {
+      toast({
+        title: "Admin emails do not match",
+        description: "Confirm admin email must match admin email.",
+        variant: "destructive",
+      });
+      return;
+    }
+    if (form.admin_password.length < 8) {
+      toast({
+        title: "Password too short",
+        description: "Temporary password must be at least 8 characters.",
         variant: "destructive",
       });
       return;
@@ -81,14 +100,6 @@ export default function Subscribe() {
     setLoading(true);
     try {
       if (tier === "free") {
-        if (form.admin_password.length < 8) {
-          toast({
-            title: "Password too short",
-            description: "Admin password must be at least 8 characters.",
-            variant: "destructive",
-          });
-          return;
-        }
         const { data, error } = await supabase.functions.invoke("create-free-tenant", {
           body: { ...form, tier: "free" },
         });
@@ -214,51 +225,67 @@ export default function Subscribe() {
             </CardContent>
           </Card>
 
-          <Card>
+          <Card data-testid="admin-details">
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-lg">
                 <User className="h-5 w-5" /> First admin
               </CardTitle>
               <CardDescription>
-                {tier === "free"
-                  ? "This admin signs in immediately with the password you set (must change on first login)."
-                  : "After payment you will set an initial admin password on screen. On first login the admin must choose a new password."}
+                Confirm the admin name and email, and set a temporary password. On first login the admin must choose a
+                new password.
               </CardDescription>
             </CardHeader>
             <CardContent className="grid grid-cols-1 gap-4 md:grid-cols-2">
               <div className="space-y-2">
-                <Label>First name *</Label>
+                <Label htmlFor="admin_first_name">First name *</Label>
                 <Input
+                  id="admin_first_name"
                   value={form.admin_first_name}
                   onChange={(e) => update("admin_first_name", e.target.value)}
                   required
                 />
               </div>
               <div className="space-y-2">
-                <Label>Surname *</Label>
-                <Input value={form.admin_surname} onChange={(e) => update("admin_surname", e.target.value)} required />
+                <Label htmlFor="admin_surname">Surname *</Label>
+                <Input
+                  id="admin_surname"
+                  value={form.admin_surname}
+                  onChange={(e) => update("admin_surname", e.target.value)}
+                  required
+                />
               </div>
               <div className="space-y-2">
-                <Label>Admin email *</Label>
+                <Label htmlFor="admin_email">Admin email *</Label>
                 <Input
+                  id="admin_email"
                   type="email"
                   value={form.admin_email}
                   onChange={(e) => update("admin_email", e.target.value)}
                   required
                 />
               </div>
-              {tier === "free" && (
-                <div className="space-y-2">
-                  <Label>Temporary password *</Label>
-                  <Input
-                    type="password"
-                    value={form.admin_password}
-                    onChange={(e) => update("admin_password", e.target.value)}
-                    required
-                    minLength={8}
-                  />
-                </div>
-              )}
+              <div className="space-y-2">
+                <Label htmlFor="confirm_admin_email">Confirm admin email *</Label>
+                <Input
+                  id="confirm_admin_email"
+                  type="email"
+                  value={form.confirm_admin_email}
+                  onChange={(e) => update("confirm_admin_email", e.target.value)}
+                  required
+                />
+              </div>
+              <div className="space-y-2 md:col-span-2">
+                <Label htmlFor="admin_password">Temporary password *</Label>
+                <Input
+                  id="admin_password"
+                  type="password"
+                  autoComplete="new-password"
+                  value={form.admin_password}
+                  onChange={(e) => update("admin_password", e.target.value)}
+                  required
+                  minLength={8}
+                />
+              </div>
             </CardContent>
           </Card>
 
