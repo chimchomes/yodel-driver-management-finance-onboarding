@@ -56,6 +56,35 @@ const formSchema = z.object({
   
   // Page 5 - Work Availability
   driver_availability: z.enum(["Full Time", "Part Time", "Flexi (Same Day)"]).optional(),
+
+  // First admin (confirmed on this form; not persisted to onboarding_sessions)
+  admin_first_name: z.string().min(2, "First name must be at least 2 characters").max(100).optional().or(z.literal("")),
+  admin_surname: z.string().min(2, "Surname must be at least 2 characters").max(100).optional().or(z.literal("")),
+  admin_email: z.string().email("Enter a valid admin email").max(255).optional().or(z.literal("")),
+  confirm_admin_email: z.string().email("Confirm the admin email").max(255).optional().or(z.literal("")),
+  temporary_password: z.string().min(8, "Temporary password must be at least 8 characters").optional().or(z.literal("")),
+}).superRefine((vals, ctx) => {
+  const adminEmail = (vals.admin_email || "").trim().toLowerCase();
+  const confirmEmail = (vals.confirm_admin_email || "").trim().toLowerCase();
+  if (adminEmail || confirmEmail) {
+    if (!adminEmail) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["admin_email"], message: "Admin email is required" });
+    }
+    if (!confirmEmail) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["confirm_admin_email"],
+        message: "Confirm admin email is required",
+      });
+    }
+    if (adminEmail && confirmEmail && adminEmail !== confirmEmail) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["confirm_admin_email"],
+        message: "Admin emails do not match",
+      });
+    }
+  }
 });
 
 type FormData = z.infer<typeof formSchema>;
@@ -397,9 +426,17 @@ const OnboardingFormOwn = ({ existingSession }: Props) => {
         : data.first_name || data.surname || existingSession?.full_name || "";
       const tenantIdToUse = data.tenant_id || existingSession?.tenant_id || null;
 
-      // Clean up empty strings
+      // Clean up empty strings; never send first-admin / password fields to the session API
+      const skipPersist = new Set([
+        "admin_first_name",
+        "admin_surname",
+        "admin_email",
+        "confirm_admin_email",
+        "temporary_password",
+      ]);
       const cleanedData: Record<string, unknown> = {};
       Object.entries(data).forEach(([key, value]) => {
+        if (skipPersist.has(key)) return;
         if (value === "" || value === undefined || value === null) {
           cleanedData[key] = null;
         } else {
@@ -927,6 +964,98 @@ const OnboardingFormOwn = ({ existingSession }: Props) => {
                       </SelectContent>
                     </Select>
                     {errors.driver_availability && <p className="text-sm text-destructive">{errors.driver_availability.message}</p>}
+                  </div>
+                </CardContent>
+              </Card>
+            )}
+
+            {/* First admin — bottom of form; five fields only */}
+            {(showAllReadOnlySections || currentStep === totalSteps) && (
+              <Card>
+                <CardHeader>
+                  <CardTitle>First admin</CardTitle>
+                  <CardDescription>
+                    Confirm the admin name and email, and set a temporary password.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <div>
+                    <Label className={readOnlyLabelClass} htmlFor="admin_first_name">
+                      First name <span className="text-destructive">*</span>
+                    </Label>
+                    <Input
+                      id="admin_first_name"
+                      {...register("admin_first_name")}
+                      maxLength={100}
+                      disabled={isReadOnly || isRejectedReadOnly}
+                      className={readOnlyValueClass}
+                    />
+                    {errors.admin_first_name && (
+                      <p className="text-sm text-destructive">{errors.admin_first_name.message}</p>
+                    )}
+                  </div>
+                  <div>
+                    <Label className={readOnlyLabelClass} htmlFor="admin_surname">
+                      Surname <span className="text-destructive">*</span>
+                    </Label>
+                    <Input
+                      id="admin_surname"
+                      {...register("admin_surname")}
+                      maxLength={100}
+                      disabled={isReadOnly || isRejectedReadOnly}
+                      className={readOnlyValueClass}
+                    />
+                    {errors.admin_surname && (
+                      <p className="text-sm text-destructive">{errors.admin_surname.message}</p>
+                    )}
+                  </div>
+                  <div>
+                    <Label className={readOnlyLabelClass} htmlFor="admin_email">
+                      Admin email <span className="text-destructive">*</span>
+                    </Label>
+                    <Input
+                      id="admin_email"
+                      type="email"
+                      {...register("admin_email")}
+                      maxLength={255}
+                      disabled={isReadOnly || isRejectedReadOnly}
+                      className={readOnlyValueClass}
+                    />
+                    {errors.admin_email && (
+                      <p className="text-sm text-destructive">{errors.admin_email.message}</p>
+                    )}
+                  </div>
+                  <div>
+                    <Label className={readOnlyLabelClass} htmlFor="confirm_admin_email">
+                      Confirm admin email <span className="text-destructive">*</span>
+                    </Label>
+                    <Input
+                      id="confirm_admin_email"
+                      type="email"
+                      {...register("confirm_admin_email")}
+                      maxLength={255}
+                      disabled={isReadOnly || isRejectedReadOnly}
+                      className={readOnlyValueClass}
+                    />
+                    {errors.confirm_admin_email && (
+                      <p className="text-sm text-destructive">{errors.confirm_admin_email.message}</p>
+                    )}
+                  </div>
+                  <div>
+                    <Label className={readOnlyLabelClass} htmlFor="temporary_password">
+                      Temporary password <span className="text-destructive">*</span>
+                    </Label>
+                    <Input
+                      id="temporary_password"
+                      type="password"
+                      autoComplete="new-password"
+                      {...register("temporary_password")}
+                      disabled={isReadOnly || isRejectedReadOnly}
+                      className={readOnlyValueClass}
+                    />
+                    {errors.temporary_password && (
+                      <p className="text-sm text-destructive">{errors.temporary_password.message}</p>
+                    )}
                   </div>
                 </CardContent>
               </Card>
