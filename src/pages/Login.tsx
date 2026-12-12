@@ -391,7 +391,7 @@ export default function Login() {
         <div className="absolute right-4 top-4 z-20 hidden flex-wrap items-center justify-end gap-2 md:flex sm:right-6 sm:top-6">
           <Button
             asChild
-            className="h-10 px-4 text-sm font-bold shadow-modern transition-all duration-200 bg-[#f4f4f5] text-black hover:bg-[#e4e4e7]"
+            className="h-10 px-4 text-sm font-bold shadow-modern transition-all duration-200 bg-white text-black hover:bg-white/90"
           >
             <Link to="/subscribe">Subscribe</Link>
           </Button>
@@ -428,7 +428,7 @@ export default function Login() {
               <div className="flex w-full min-w-0 flex-wrap items-center justify-start gap-2 md:hidden">
                 <Button
                   asChild
-                  className="h-9 shrink-0 px-3 text-sm font-bold shadow-modern transition-all duration-200 bg-[#f4f4f5] text-black hover:bg-[#e4e4e7]"
+                  className="h-9 shrink-0 px-3 text-sm font-bold shadow-modern transition-all duration-200 bg-white text-black hover:bg-white/90"
                 >
                   <Link to="/subscribe">Subscribe</Link>
                 </Button>
