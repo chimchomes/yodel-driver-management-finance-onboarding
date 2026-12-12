@@ -72,7 +72,30 @@ export function parseCompanySignup(body: Record<string, unknown>): CompanySignup
   };
 }
 
-export async function createTenantAndAdmin(
+export function signupFromStripeMetadata(meta: Record<string, string>): CompanySignupPayload | null {
+  const signup = parseCompanySignup({
+    company_name: meta.company_name,
+    trading_name: meta.trading_name,
+    company_number: meta.company_number,
+    vat_registration_number: meta.vat_registration_number,
+    primary_email: meta.primary_email || meta.admin_email,
+    primary_phone: meta.primary_phone,
+    website: meta.website,
+    address_line_1: meta.address_line_1,
+    address_line_2: meta.address_line_2,
+    city: meta.city,
+    county: meta.county,
+    postcode: meta.postcode,
+    country: meta.country || "United Kingdom",
+    admin_first_name: meta.admin_first_name,
+    admin_surname: meta.admin_surname,
+    admin_email: meta.admin_email,
+  });
+  if ("error" in signup) return null;
+  return signup;
+}
+
+export async function createTenant(
   supabase: SupabaseClient,
   opts: {
     signup: CompanySignupPayload;
@@ -81,11 +104,21 @@ export async function createTenantAndAdmin(
     stripeSubscriptionId?: string | null;
     subscriptionStatus?: string | null;
     subscriptionCurrentPeriodEnd?: string | null;
-    useInvite?: boolean;
   },
-): Promise<{ tenantId: string; adminUserId: string | null; inviteSent: boolean }> {
+): Promise<{ tenantId: string }> {
   const plan = normalizePlan(opts.plan);
   const maxUsers = TIER_DRIVER_LIMITS[plan];
+
+  if (opts.stripeSubscriptionId) {
+    const { data: existing } = await supabase
+      .from("tenants")
+      .select("id")
+      .eq("stripe_subscription_id", opts.stripeSubscriptionId)
+      .maybeSingle();
+    if (existing?.id) {
+      return { tenantId: existing.id };
+    }
+  }
 
   const { data: tenant, error: tenantError } = await supabase
     .from("tenants")
@@ -121,42 +154,35 @@ export async function createTenantAndAdmin(
     throw new Error(tenantError?.message || "Could not create company.");
   }
 
-  const fullName = `${opts.signup.admin_first_name} ${opts.signup.admin_surname}`.trim();
-  let adminUserId: string | null = null;
-  let inviteSent = false;
+  return { tenantId: tenant.id };
+}
 
-  if (opts.useInvite) {
-    const { data: invited, error: inviteErr } = await supabase.auth.admin.inviteUserByEmail(
-      opts.signup.admin_email,
-      {
-        data: {
-          full_name: fullName,
-          first_name: opts.signup.admin_first_name,
-          surname: opts.signup.admin_surname,
-          requires_password_change: true,
-        },
-        redirectTo: `${(Deno.env.get("SITE_URL") || "").replace(/\/+$/, "")}/reset-password`,
-      },
-    );
-    if (inviteErr || !invited?.user) {
-      // Fall through to createUser with random password
-      console.error("inviteUserByEmail failed", inviteErr);
-    } else {
-      adminUserId = invited.user.id;
-      inviteSent = true;
-    }
+/** Creates the admin auth user with the given password and requires_password_change. */
+export async function createAdminForTenant(
+  supabase: SupabaseClient,
+  opts: {
+    tenantId: string;
+    signup: CompanySignupPayload;
+    password: string;
+  },
+): Promise<{ adminUserId: string; alreadyExists: boolean }> {
+  if (!opts.password || opts.password.length < 8) {
+    throw new Error("Admin password must be at least 8 characters.");
   }
 
-  if (!adminUserId) {
-    const password =
-      opts.signup.admin_password && opts.signup.admin_password.length >= 8
-        ? opts.signup.admin_password
-        : crypto.randomUUID().replace(/-/g, "") + "Aa1!";
+  const { data: existingRole } = await supabase
+    .from("user_roles")
+    .select("user_id")
+    .eq("tenant_id", opts.tenantId)
+    .eq("role", "admin")
+    .limit(1)
+    .maybeSingle();
 
-    const { data: created, error: createErr } = await supabase.auth.admin.createUser({
-      email: opts.signup.admin_email,
-      password,
-      email_confirm: true,
+  const fullName = `${opts.signup.admin_first_name} ${opts.signup.admin_surname}`.trim();
+
+  if (existingRole?.user_id) {
+    const { error: updErr } = await supabase.auth.admin.updateUserById(existingRole.user_id, {
+      password: opts.password,
       user_metadata: {
         full_name: fullName,
         first_name: opts.signup.admin_first_name,
@@ -164,22 +190,36 @@ export async function createTenantAndAdmin(
         requires_password_change: true,
       },
     });
-    if (createErr || !created?.user) {
-      throw new Error(createErr?.message || "Could not create admin account.");
-    }
-    adminUserId = created.user.id;
+    if (updErr) throw new Error(updErr.message || "Could not update admin password.");
+    return { adminUserId: existingRole.user_id, alreadyExists: true };
   }
+
+  const { data: created, error: createErr } = await supabase.auth.admin.createUser({
+    email: opts.signup.admin_email,
+    password: opts.password,
+    email_confirm: true,
+    user_metadata: {
+      full_name: fullName,
+      first_name: opts.signup.admin_first_name,
+      surname: opts.signup.admin_surname,
+      requires_password_change: true,
+    },
+  });
+  if (createErr || !created?.user) {
+    throw new Error(createErr?.message || "Could not create admin account.");
+  }
+  const adminUserId = created.user.id;
 
   const { error: roleErr } = await supabase.from("user_roles").insert({
     user_id: adminUserId,
     role: "admin",
-    tenant_id: tenant.id,
+    tenant_id: opts.tenantId,
   });
   if (roleErr) throw new Error(roleErr.message);
 
   const { error: profileErr } = await supabase.from("staff_profiles").insert({
     user_id: adminUserId,
-    tenant_id: tenant.id,
+    tenant_id: opts.tenantId,
     email: opts.signup.admin_email,
     first_name: opts.signup.admin_first_name,
     surname: opts.signup.admin_surname,
@@ -187,7 +227,33 @@ export async function createTenantAndAdmin(
   });
   if (profileErr) throw new Error(profileErr.message);
 
-  return { tenantId: tenant.id, adminUserId, inviteSent };
+  return { adminUserId, alreadyExists: false };
+}
+
+/** Free plan: create tenant + admin in one step with the password from the form. */
+export async function createTenantAndAdmin(
+  supabase: SupabaseClient,
+  opts: {
+    signup: CompanySignupPayload;
+    plan: SubscriptionTier;
+    stripeCustomerId?: string | null;
+    stripeSubscriptionId?: string | null;
+    subscriptionStatus?: string | null;
+    subscriptionCurrentPeriodEnd?: string | null;
+  },
+): Promise<{ tenantId: string; adminUserId: string }> {
+  if (!opts.signup.admin_password || opts.signup.admin_password.length < 8) {
+    throw new Error("Admin password must be at least 8 characters.");
+  }
+
+  const { tenantId } = await createTenant(supabase, opts);
+  const { adminUserId } = await createAdminForTenant(supabase, {
+    tenantId,
+    signup: opts.signup,
+    password: opts.signup.admin_password,
+  });
+
+  return { tenantId, adminUserId };
 }
 
 export async function stripeRequest(

@@ -130,8 +130,10 @@ Invoice Upload is ready
 	1) Run SQL (existing DBs): _setup\Supabase\1 - setup\migrate_tenant_stripe_fields.sql
 	2) Public subscribe page: https://YOUR-URL.com/subscribe
 		- Free (3 drivers): create-free-tenant — no Stripe
-		- Tier 2 (20) / Tier 3 (80): create-checkout-session → Stripe Checkout
-		- Webhook URL: https://YOUR-PROJECT-REF.supabase.co/functions/v1/stripe-webhook
+		- Tier 2 (20) / Tier 3 (80): create-checkout-session → Stripe Checkout → /subscribe/success
+		- After paid Checkout: complete-paid-signup — confirm admin email + set initial password on screen
+		- First admin login: requires_password_change forces PasswordChangePrompt before app access
+		- Webhook creates the company only (not the admin password); URL: https://YOUR-PROJECT-REF.supabase.co/functions/v1/stripe-webhook
 		- Events: checkout.session.completed, customer.subscription.created, customer.subscription.updated, customer.subscription.deleted, invoice.paid, invoice.payment_failed
 	3) Logged-in admin manage page: /subscription (change plan + Stripe portal for card/cancel)
 	4) Driver seats: create-driver-account + onboarding approve + reactivate all respect max_users

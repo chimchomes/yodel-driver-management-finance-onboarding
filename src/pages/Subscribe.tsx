@@ -222,7 +222,7 @@ export default function Subscribe() {
               <CardDescription>
                 {tier === "free"
                   ? "This admin signs in immediately with the password you set (must change on first login)."
-                  : "After payment, this admin gets an invite email to set their password."}
+                  : "After payment you will set an initial admin password on screen. On first login the admin must choose a new password."}
               </CardDescription>
             </CardHeader>
             <CardContent className="grid grid-cols-1 gap-4 md:grid-cols-2">

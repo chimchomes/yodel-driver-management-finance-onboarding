@@ -1,9 +1,9 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.3";
 import {
-  createTenantAndAdmin,
+  createTenant,
+  signupFromStripeMetadata,
   tierFromPriceId,
-  type CompanySignupPayload,
 } from "../_shared/stripeBilling.ts";
 import { TIER_DRIVER_LIMITS, normalizePlan, type SubscriptionTier } from "../_shared/subscriptionTiers.ts";
 
@@ -148,35 +148,17 @@ serve(async (req) => {
           }
         }
 
-        const signup: CompanySignupPayload = {
-          company_name: metaGet(session, "company_name"),
-          trading_name: metaGet(session, "trading_name") || null,
-          company_number: metaGet(session, "company_number") || null,
-          vat_registration_number: metaGet(session, "vat_registration_number") || null,
-          primary_email: metaGet(session, "primary_email") || metaGet(session, "admin_email"),
-          primary_phone: metaGet(session, "primary_phone") || null,
-          website: metaGet(session, "website") || null,
-          address_line_1: metaGet(session, "address_line_1") || null,
-          address_line_2: metaGet(session, "address_line_2") || null,
-          address_line_3: null,
-          address_line_4: null,
-          city: metaGet(session, "city") || null,
-          county: metaGet(session, "county") || null,
-          postcode: metaGet(session, "postcode") || null,
-          country: metaGet(session, "country") || "United Kingdom",
-          admin_first_name: metaGet(session, "admin_first_name"),
-          admin_surname: metaGet(session, "admin_surname"),
-          admin_email: metaGet(session, "admin_email"),
-        };
-
-        if (signup.company_name && signup.admin_email && signup.admin_first_name) {
-          await createTenantAndAdmin(supabase, {
+        // Create company only. Admin auth user is created on /subscribe/success
+        // when the subscriber sets the initial password on screen.
+        const meta = (session.metadata || {}) as Record<string, string>;
+        const signup = signupFromStripeMetadata(meta);
+        if (signup) {
+          await createTenant(supabase, {
             signup,
             plan: tier === "free" ? "tier2" : tier,
             stripeCustomerId: customerId || null,
             stripeSubscriptionId: subscriptionId || null,
             subscriptionStatus: "active",
-            useInvite: true,
           });
         }
       }

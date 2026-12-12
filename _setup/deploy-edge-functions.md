@@ -38,6 +38,7 @@ The functions to deploy already live in `supabase/functions/`. Each deployed fun
 - `fulfill-gdpr-request`
 - `create-free-tenant`
 - `create-checkout-session` (requires `STRIPE_SECRET_KEY`, `STRIPE_PRICE_TIER2`, `STRIPE_PRICE_TIER3`)
+- `complete-paid-signup` (requires `STRIPE_SECRET_KEY`; finishes admin password after Checkout)
 - `create-billing-portal` (requires `STRIPE_SECRET_KEY`)
 - `change-subscription` (requires `STRIPE_SECRET_KEY`, price secrets)
 - `stripe-webhook` (requires `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`)

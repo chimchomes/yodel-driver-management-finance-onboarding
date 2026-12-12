@@ -47,7 +47,6 @@ serve(async (req) => {
     const result = await createTenantAndAdmin(supabase, {
       signup,
       plan: "free",
-      useInvite: false,
     });
 
     return new Response(
