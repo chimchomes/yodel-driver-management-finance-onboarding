@@ -3,9 +3,29 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+
+type StoredAdmin = { admin_email?: string; admin_password?: string };
+
+function readStoredAdmin(): StoredAdmin | null {
+  try {
+    const raw = sessionStorage.getItem("paid_signup_admin");
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as StoredAdmin;
+    if (!parsed?.admin_email || !parsed?.admin_password) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function clearStoredAdmin() {
+  try {
+    sessionStorage.removeItem("paid_signup_admin");
+  } catch {
+    /* ignore */
+  }
+}
 
 export default function SubscribeSuccess() {
   const navigate = useNavigate();
@@ -14,14 +34,11 @@ export default function SubscribeSuccess() {
   const sessionId = searchParams.get("session_id") || "";
 
   const [loadingStatus, setLoadingStatus] = useState(true);
-  const [submitting, setSubmitting] = useState(false);
-  const [adminEmailHint, setAdminEmailHint] = useState("");
+  const [completing, setCompleting] = useState(false);
   const [companyName, setCompanyName] = useState("");
   const [adminReady, setAdminReady] = useState(false);
-  const [adminEmail, setAdminEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
   const [statusError, setStatusError] = useState("");
+  const [missingPassword, setMissingPassword] = useState(false);
 
   useEffect(() => {
     if (!sessionId) {
@@ -33,6 +50,40 @@ export default function SubscribeSuccess() {
     let cancelled = false;
     let attempts = 0;
 
+    const finishWithStoredPassword = async (adminEmailHint: string) => {
+      const stored = readStoredAdmin();
+      if (!stored?.admin_password) {
+        setMissingPassword(true);
+        return;
+      }
+      setCompleting(true);
+      try {
+        const { data, error } = await supabase.functions.invoke("complete-paid-signup", {
+          body: {
+            mode: "complete",
+            session_id: sessionId,
+            admin_email: (stored.admin_email || adminEmailHint).trim(),
+            password: stored.admin_password,
+            confirm_password: stored.admin_password,
+          },
+        });
+        if (error) throw error;
+        if (data?.error) throw new Error(data.error);
+        clearStoredAdmin();
+        setAdminReady(true);
+        toast({
+          title: "Admin account ready",
+          description:
+            data?.message ||
+            "Sign in with the email and temporary password you set before payment. You will change it on first login.",
+        });
+      } catch (err: unknown) {
+        setStatusError(err instanceof Error ? err.message : "Could not finish admin setup.");
+      } finally {
+        setCompleting(false);
+      }
+    };
+
     const loadStatus = async () => {
       attempts += 1;
       try {
@@ -42,11 +93,16 @@ export default function SubscribeSuccess() {
         if (error) throw error;
         if (data?.error) throw new Error(data.error);
         if (cancelled) return;
-        setAdminEmailHint(String(data?.adminEmail || ""));
         setCompanyName(String(data?.companyName || ""));
-        setAdminReady(Boolean(data?.adminReady));
+        const ready = Boolean(data?.adminReady);
+        setAdminReady(ready);
         setStatusError("");
         setLoadingStatus(false);
+        if (!ready) {
+          await finishWithStoredPassword(String(data?.adminEmail || ""));
+        } else {
+          clearStoredAdmin();
+        }
       } catch (err: unknown) {
         if (cancelled) return;
         // Webhook may still be creating the tenant — retry briefly.
@@ -65,68 +121,7 @@ export default function SubscribeSuccess() {
     return () => {
       cancelled = true;
     };
-  }, [sessionId]);
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!sessionId) return;
-
-    if (!adminEmail.trim()) {
-      toast({
-        title: "Confirm admin email",
-        description: "Enter the admin email address used at checkout.",
-        variant: "destructive",
-      });
-      return;
-    }
-    if (password.length < 8) {
-      toast({
-        title: "Password too short",
-        description: "Use at least 8 characters.",
-        variant: "destructive",
-      });
-      return;
-    }
-    if (password !== confirmPassword) {
-      toast({
-        title: "Passwords do not match",
-        description: "Enter the same password in both fields.",
-        variant: "destructive",
-      });
-      return;
-    }
-
-    setSubmitting(true);
-    try {
-      const { data, error } = await supabase.functions.invoke("complete-paid-signup", {
-        body: {
-          mode: "complete",
-          session_id: sessionId,
-          admin_email: adminEmail.trim(),
-          password,
-          confirm_password: confirmPassword,
-        },
-      });
-      if (error) throw error;
-      if (data?.error) throw new Error(data.error);
-
-      toast({
-        title: "Admin password saved",
-        description:
-          data?.message ||
-          "Sign in with this email and password. You will be asked to choose a new password on first login.",
-      });
-      navigate("/login");
-    } catch (err: unknown) {
-      toast({
-        title: "Could not save password",
-        description: err instanceof Error ? err.message : "Try again.",
-        variant: "destructive",
-      });
-    } finally {
-      setSubmitting(false);
-    }
-  };
+  }, [sessionId, toast]);
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4 py-10">
@@ -135,18 +130,20 @@ export default function SubscribeSuccess() {
           <CardTitle>Payment received</CardTitle>
           <CardDescription>
             {adminReady
-              ? "Your admin account is ready. Sign in with the password you set — you will change it on first login."
+              ? "Your admin account is ready. Sign in with the temporary password you set before payment — you will change it on first login."
               : companyName
-                ? `Set the initial password for the admin of ${companyName}. On first login they will be asked to choose a new password.`
-                : "Set the initial admin password to finish creating your company account."}
+                ? `Finishing setup for ${companyName}…`
+                : "Confirming payment and finishing your company account…"}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          {loadingStatus && (
-            <p className="text-sm text-muted-foreground">Confirming payment and company setup…</p>
+          {(loadingStatus || completing) && (
+            <p className="text-sm text-muted-foreground">
+              {completing ? "Creating your admin account…" : "Confirming payment and company setup…"}
+            </p>
           )}
 
-          {!loadingStatus && statusError && (
+          {!loadingStatus && !completing && statusError && (
             <div className="space-y-3">
               <p className="text-sm text-destructive">{statusError}</p>
               <Button asChild variant="outline" className="w-full">
@@ -155,58 +152,22 @@ export default function SubscribeSuccess() {
             </div>
           )}
 
-          {!loadingStatus && !statusError && adminReady && (
-            <Button asChild className="w-full">
-              <Link to="/login">Go to sign in</Link>
-            </Button>
+          {!loadingStatus && !completing && !statusError && missingPassword && !adminReady && (
+            <div className="space-y-3">
+              <p className="text-sm text-muted-foreground">
+                Payment succeeded, but the temporary password from Subscribe was not available in this browser session.
+                Return to Subscribe and complete checkout again from the same browser, or contact support.
+              </p>
+              <Button asChild variant="outline" className="w-full">
+                <Link to="/subscribe">Back to Subscribe</Link>
+              </Button>
+            </div>
           )}
 
-          {!loadingStatus && !statusError && !adminReady && (
-            <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
-              <div className="space-y-2">
-                <Label htmlFor="admin_email">Confirm admin email</Label>
-                <Input
-                  id="admin_email"
-                  type="email"
-                  autoComplete="username"
-                  value={adminEmail}
-                  onChange={(e) => setAdminEmail(e.target.value)}
-                  placeholder={adminEmailHint || "admin@company.com"}
-                  required
-                />
-                <p className="text-xs text-muted-foreground">
-                  Must match the admin email entered before checkout
-                  {adminEmailHint ? ` (${adminEmailHint})` : ""}.
-                </p>
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="password">Initial admin password</Label>
-                <Input
-                  id="password"
-                  type="password"
-                  autoComplete="new-password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  required
-                  minLength={8}
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="confirm_password">Confirm password</Label>
-                <Input
-                  id="confirm_password"
-                  type="password"
-                  autoComplete="new-password"
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  required
-                  minLength={8}
-                />
-              </div>
-              <Button type="submit" className="w-full" disabled={submitting}>
-                {submitting ? "Saving…" : "Save password and continue"}
-              </Button>
-            </form>
+          {!loadingStatus && !completing && !statusError && adminReady && (
+            <Button className="w-full" onClick={() => navigate("/login")}>
+              Go to sign in
+            </Button>
           )}
         </CardContent>
       </Card>

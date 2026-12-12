@@ -119,6 +119,18 @@ export default function Subscribe() {
       if (error) throw error;
       if (data?.error) throw new Error(data.error);
       if (!data?.url) throw new Error("No checkout URL returned.");
+      // Password is collected once on Subscribe (never in Stripe metadata). Success page reuses it.
+      try {
+        sessionStorage.setItem(
+          "paid_signup_admin",
+          JSON.stringify({
+            admin_email: form.admin_email.trim(),
+            admin_password: form.admin_password,
+          }),
+        );
+      } catch {
+        /* ignore quota / private mode */
+      }
       window.location.href = data.url as string;
     } catch (err: unknown) {
       toast({
