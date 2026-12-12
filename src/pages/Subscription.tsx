@@ -7,7 +7,6 @@ import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
-  DOWNGRADE_BLOCKED_MESSAGE,
   TIER_DRIVER_LIMITS,
   TIER_LABELS,
   TIER_PRICES,
@@ -44,40 +43,6 @@ export default function Subscription() {
       setActiveDrivers((data || []).filter((d) => isActiveDriverStatus(d.status, d.active)).length);
     })();
   }, [tenant?.id]);
-
-  const changePlan = async (tier: SubscriptionTier) => {
-    if (!tenant?.id) return;
-    if (activeDrivers > TIER_DRIVER_LIMITS[tier]) {
-      toast({
-        title: "Cannot switch plan",
-        description: DOWNGRADE_BLOCKED_MESSAGE,
-        variant: "destructive",
-      });
-      return;
-    }
-    setLoading(true);
-    try {
-      const { data, error } = await supabase.functions.invoke("change-subscription", {
-        body: { tier, origin: window.location.origin },
-      });
-      if (error) throw error;
-      if (data?.error) throw new Error(data.error);
-      if (data?.url) {
-        window.location.href = data.url as string;
-        return;
-      }
-      toast({ title: "Plan updated", description: data?.message || "Done." });
-      await refreshTenant?.();
-    } catch (err: unknown) {
-      toast({
-        title: "Could not change plan",
-        description: err instanceof Error ? err.message : "Try again.",
-        variant: "destructive",
-      });
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const openPortal = async () => {
     setLoading(true);
@@ -122,35 +87,37 @@ export default function Subscription() {
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="grid gap-3 sm:grid-cols-3">
-              {(["free", "tier2", "tier3"] as SubscriptionTier[]).map((id) => (
-                <button
-                  key={id}
-                  type="button"
-                  disabled={loading || id === plan}
-                  onClick={() => void changePlan(id)}
-                  className={`rounded-lg border p-4 text-left disabled:opacity-60 ${
-                    id === plan ? "border-primary ring-2 ring-primary/30" : "hover:border-foreground/30"
-                  }`}
-                >
-                  <p className="font-semibold">{TIER_LABELS[id]}</p>
-                  <p className="text-sm text-muted-foreground">{TIER_PRICES[id]}</p>
-                  <p className="mt-2 text-sm">Up to {TIER_DRIVER_LIMITS[id]} drivers</p>
-                  {id === plan ? (
-                    <p className="mt-2 text-xs text-primary">Current</p>
-                  ) : (
-                    <p className="mt-2 text-xs text-muted-foreground">Switch</p>
-                  )}
-                </button>
-              ))}
+            <div className="grid gap-3 sm:grid-cols-3" role="list" aria-label="Available plans">
+              {(["free", "tier2", "tier3"] as SubscriptionTier[]).map((id) => {
+                const isCurrent = id === plan;
+                return (
+                  <div
+                    key={id}
+                    role="listitem"
+                    aria-current={isCurrent ? "true" : undefined}
+                    className={`rounded-lg border p-4 text-left ${
+                      isCurrent ? "border-primary ring-2 ring-primary/30" : "opacity-80"
+                    }`}
+                  >
+                    <p className="font-semibold">{TIER_LABELS[id]}</p>
+                    <p className="text-sm text-muted-foreground">{TIER_PRICES[id]}</p>
+                    <p className="mt-2 text-sm">Up to {TIER_DRIVER_LIMITS[id]} drivers</p>
+                    {isCurrent ? (
+                      <p className="mt-2 text-xs text-primary">Current</p>
+                    ) : (
+                      <p className="mt-2 text-xs text-muted-foreground">Available via Stripe</p>
+                    )}
+                  </div>
+                );
+              })}
             </div>
 
             <Button type="button" variant="outline" disabled={loading} onClick={() => void openPortal()}>
-              Manage card &amp; cancellations (Stripe)
+              Manage plan, card &amp; cancellations (Stripe)
             </Button>
             <p className="text-xs text-muted-foreground">
-              Card updates and cancellations use the Stripe customer portal. Master Admin can disable
-              access if a subscription lapses.
+              Plan changes, card updates, and cancellations are handled only in the Stripe customer
+              portal. Master Admin can disable access if a subscription lapses.
             </p>
           </CardContent>
         </Card>
