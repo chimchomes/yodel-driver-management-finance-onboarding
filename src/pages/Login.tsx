@@ -391,6 +391,12 @@ export default function Login() {
         <div className="absolute right-4 top-4 z-20 hidden flex-wrap items-center justify-end gap-2 md:flex sm:right-6 sm:top-6">
           <Button
             asChild
+            className="h-10 px-4 text-sm font-bold shadow-modern transition-all duration-200 bg-[#f4f4f5] text-black hover:bg-[#e4e4e7]"
+          >
+            <Link to="/subscribe">Subscribe</Link>
+          </Button>
+          <Button
+            asChild
             className="h-10 px-4 text-sm font-bold shadow-modern transition-all duration-200 bg-primary text-primary-foreground hover:bg-primary/90 hover:shadow-modern-lg"
           >
             <a href="#sign-in">Sign in</a>
@@ -420,6 +426,12 @@ export default function Login() {
               </div>
               {/* Mobile: CTAs under logo so they never collide */}
               <div className="flex w-full min-w-0 flex-wrap items-center justify-start gap-2 md:hidden">
+                <Button
+                  asChild
+                  className="h-9 shrink-0 px-3 text-sm font-bold shadow-modern transition-all duration-200 bg-[#f4f4f5] text-black hover:bg-[#e4e4e7]"
+                >
+                  <Link to="/subscribe">Subscribe</Link>
+                </Button>
                 <Button
                   asChild
                   className="h-9 shrink-0 px-3 text-sm font-bold shadow-modern transition-all duration-200 bg-primary text-primary-foreground hover:bg-primary/90 hover:shadow-modern-lg"
@@ -533,15 +545,6 @@ export default function Login() {
                 >
                   Onboarding
                 </Button>
-
-                <Button
-                  type="button"
-                  variant="secondary"
-                  className="w-full h-12 text-base font-semibold"
-                  onClick={() => navigate("/subscribe")}
-                >
-                  Subscribe
-                </Button>
               </form>
 
               <div className="mt-5 flex flex-wrap justify-center gap-2">
@@ -554,12 +557,6 @@ export default function Login() {
                   </span>
                 ))}
               </div>
-
-              <p className="mt-4 text-center text-xs text-muted-foreground">
-                <Link to="/data-request" className="underline hover:text-foreground">
-                  Data Request
-                </Link>
-              </p>
             </div>
           </section>
 
