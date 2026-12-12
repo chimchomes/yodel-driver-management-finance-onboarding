@@ -41,7 +41,7 @@ The functions to deploy already live in `supabase/functions/`. Each deployed fun
 - `complete-paid-signup` (requires `STRIPE_SECRET_KEY`; finishes admin password after Checkout)
 - `create-billing-portal` (requires `STRIPE_SECRET_KEY`)
 - `change-subscription` (requires `STRIPE_SECRET_KEY`, price secrets)
-- `stripe-webhook` (requires `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`)
+- `stripe-webhook` (requires `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`; deployed with `verify_jwt = false` so Stripe can POST without a Supabase JWT)
 
 `supabase/functions/_shared` is shared code used by those functions. It is not a function entrypoint and is not deployed as its own function.
 
