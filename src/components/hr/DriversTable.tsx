@@ -25,9 +25,15 @@ import {
   driverStatusLabel,
   resolveDriverStatus,
 } from "@/lib/driverStatus";
+import {
+  DRIVER_LIMIT_REACHED_MESSAGE,
+  driverLimitForPlan,
+  isActiveDriverStatus,
+} from "@/lib/subscriptionTiers";
 
 interface Driver {
   id: string;
+  tenant_id?: string | null;
   name: string;
   first_name: string | null;
   surname: string | null;
@@ -96,6 +102,32 @@ const DriversTable = () => {
       return;
     }
     const nextActive = !driver.active;
+    if (nextActive) {
+      const tenantId = driver.tenant_id;
+      if (tenantId) {
+        const { data: tenantRow } = await supabase
+          .from("tenants")
+          .select("subscription_plan, max_users")
+          .eq("id", tenantId)
+          .maybeSingle();
+        const { data: peers } = await supabase
+          .from("driver_profiles")
+          .select("id, status, active")
+          .eq("tenant_id", tenantId);
+        const used = (peers || []).filter(
+          (d) => d.id !== driver.id && isActiveDriverStatus(d.status, d.active),
+        ).length;
+        const limit = driverLimitForPlan(tenantRow?.subscription_plan, tenantRow?.max_users);
+        if (used >= limit) {
+          toast({
+            title: "Driver limit reached",
+            description: DRIVER_LIMIT_REACHED_MESSAGE,
+            variant: "destructive",
+          });
+          return;
+        }
+      }
+    }
     const updatePayload: Record<string, unknown> = { active: nextActive };
     if (typeof driver.status === "string") {
       updatePayload.status = nextActive ? "active" : "inactive";

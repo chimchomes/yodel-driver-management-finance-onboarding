@@ -533,6 +533,15 @@ export default function Login() {
                 >
                   Onboarding
                 </Button>
+
+                <Button
+                  type="button"
+                  variant="secondary"
+                  className="w-full h-12 text-base font-semibold"
+                  onClick={() => navigate("/subscribe")}
+                >
+                  Subscribe
+                </Button>
               </form>
 
               <div className="mt-5 flex flex-wrap justify-center gap-2">

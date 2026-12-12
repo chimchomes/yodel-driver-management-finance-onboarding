@@ -16,6 +16,8 @@ const AppLayout = ({ children }: AppLayoutProps) => {
   const noLayoutPages = [
     "/",
     "/login",
+    "/subscribe",
+    "/subscribe/success",
     "/onboarding",
     "/onboarding-login",
     "/create-account",

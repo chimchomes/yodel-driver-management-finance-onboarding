@@ -2,6 +2,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
 import { assertDriverOnboardingFields } from "../_shared/ukValidation.ts";
 import { tenantAccessDeniedResponse } from "../_shared/tenantAccess.ts";
+import { assertCanAddDriver } from "../_shared/subscriptionTiers.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -112,6 +113,14 @@ serve(async (req) => {
     }
     if (!tenantId) {
       throw new Error("tenant_id is required");
+    }
+
+    const capacity = await assertCanAddDriver(supabaseAdmin, tenantId);
+    if (!capacity.ok) {
+      return new Response(JSON.stringify({ error: capacity.error }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+        status: 400,
+      });
     }
 
     if (!firstName || !surname || !email || !password) {

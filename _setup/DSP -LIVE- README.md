@@ -51,12 +51,24 @@ Database setup
 		20) supabase\functions\send-gdpr-breach-response\index.ts
 		21) supabase\functions\send-gdpr-completion-email\index.ts
 
+	Stripe / subscription functions:
+		22) supabase\functions\create-free-tenant\index.ts
+		23) supabase\functions\create-checkout-session\index.ts
+		24) supabase\functions\create-billing-portal\index.ts
+		25) supabase\functions\change-subscription\index.ts
+		26) supabase\functions\stripe-webhook\index.ts
+
 4) Add Supabase secrets
 	1) SUPABASE_ANON_KEY
 	2) SUPABASE_SERVICE_ROLE_KEY
 	3) SUPABASE_URL
 	4) BREVO_API_KEY (for GDPR emails)
 	5) BREVO_FROM_EMAIL (optional verified sender address; defaults to noreply@example.com)
+	6) STRIPE_SECRET_KEY
+	7) STRIPE_WEBHOOK_SECRET
+	8) STRIPE_PRICE_TIER2 (Stripe Price id price_… for £9.99/year)
+	9) STRIPE_PRICE_TIER3 (Stripe Price id price_… for £24.99/year)
+	10) SITE_URL (optional; app origin used in checkout success/cancel links)
 	
 5) Email setup 
 	1) Free Brevo account - https://login.brevo.com/
@@ -80,6 +92,7 @@ Database setup
 		1) VITE_SUPABASE_URL:
 		2) VITE_SUPABASE_PUBLISHABLE_KEY:
 		3) SUPABASE_SERVICE_ROLE_KEY:
+		4) VITE_STRIPE_PUBLISHABLE_KEY:
 	4) Run deployment
 	5) make note of your URL - https://YOUR-URL.com
 
@@ -113,7 +126,18 @@ that admin can create the rest of the staff.
 user Onboarding is ready
 Invoice Upload is ready
 
-10) GDPR Data Request Access Gate
+10) Stripe subscriptions (tiers)
+	1) Run SQL (existing DBs): _setup\Supabase\1 - setup\migrate_tenant_stripe_fields.sql
+	2) Public subscribe page: https://YOUR-URL.com/subscribe
+		- Free (3 drivers): create-free-tenant — no Stripe
+		- Tier 2 (20) / Tier 3 (80): create-checkout-session → Stripe Checkout
+		- Webhook URL: https://YOUR-PROJECT-REF.supabase.co/functions/v1/stripe-webhook
+		- Events: checkout.session.completed, customer.subscription.created, customer.subscription.updated, customer.subscription.deleted, invoice.paid, invoice.payment_failed
+	3) Logged-in admin manage page: /subscription (change plan + Stripe portal for card/cancel)
+	4) Driver seats: create-driver-account + onboarding approve + reactivate all respect max_users
+	5) Master Admin can disable tenant access; subscription expiry shown on tenant list
+
+11) GDPR Data Request Access Gate
 	1) Public entry page: https://YOUR-URL.com/data-request (src\pages\DataRequestGate.tsx)
 		- User picks their company and enters their email.
 		- Calls supabase\functions\gdpr-request-access-link\index.ts (mode: "request").

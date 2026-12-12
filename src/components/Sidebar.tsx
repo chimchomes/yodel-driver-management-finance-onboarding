@@ -104,6 +104,12 @@ const Sidebar = ({ open, onClose }: SidebarProps) => {
       roles: ["admin"]
     },
     {
+      title: "Subscription",
+      icon: DollarSign,
+      href: "/subscription",
+      roles: ["admin"]
+    },
+    {
       title: "Messages",
       icon: Mail,
       href: "/inbox"

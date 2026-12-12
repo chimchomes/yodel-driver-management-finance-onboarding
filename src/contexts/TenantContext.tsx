@@ -24,6 +24,10 @@ export interface Tenant {
   access_status?: string | null;
   subscription_plan: string | null;
   max_users: number | null;
+  stripe_customer_id?: string | null;
+  stripe_subscription_id?: string | null;
+  subscription_status?: string | null;
+  subscription_current_period_end?: string | null;
   created_at?: string;
 }
 

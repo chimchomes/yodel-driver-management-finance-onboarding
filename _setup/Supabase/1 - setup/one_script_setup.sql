@@ -4244,3 +4244,29 @@ COMMENT ON TABLE public.gdpr_used_access_tokens IS
 
 -- END 06_gdpr_used_access_tokens.sql
 
+-- ============================================================================
+-- BEGIN migrate_tenant_stripe_fields.sql
+-- ============================================================================
+
+ALTER TABLE public.tenants
+  ADD COLUMN IF NOT EXISTS stripe_customer_id text,
+  ADD COLUMN IF NOT EXISTS stripe_subscription_id text,
+  ADD COLUMN IF NOT EXISTS subscription_status text,
+  ADD COLUMN IF NOT EXISTS subscription_current_period_end timestamptz;
+
+COMMENT ON COLUMN public.tenants.stripe_customer_id IS 'Stripe Customer id (cus_...) for billing portal and webhooks';
+COMMENT ON COLUMN public.tenants.stripe_subscription_id IS 'Stripe Subscription id (sub_...) for the active paid plan';
+COMMENT ON COLUMN public.tenants.subscription_status IS 'Stripe subscription status (active, past_due, canceled, etc.) or free';
+COMMENT ON COLUMN public.tenants.subscription_current_period_end IS 'When the current Stripe billing period ends (UTC)';
+
+CREATE INDEX IF NOT EXISTS tenants_stripe_customer_id_idx
+  ON public.tenants (stripe_customer_id)
+  WHERE stripe_customer_id IS NOT NULL;
+
+CREATE INDEX IF NOT EXISTS tenants_stripe_subscription_id_idx
+  ON public.tenants (stripe_subscription_id)
+  WHERE stripe_subscription_id IS NOT NULL;
+
+-- END migrate_tenant_stripe_fields.sql
+
+

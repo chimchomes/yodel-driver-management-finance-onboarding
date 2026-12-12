@@ -43,6 +43,9 @@ import DataRequestsAdmin from "./pages/DataRequestsAdmin";
 import PrivacyPolicy from "./pages/PrivacyPolicy";
 import TermsOfService from "./pages/TermsOfService";
 import CookiePolicy from "./pages/CookiePolicy";
+import Subscribe from "./pages/Subscribe";
+import SubscribeSuccess from "./pages/SubscribeSuccess";
+import Subscription from "./pages/Subscription";
 
 
 const queryClient = new QueryClient();
@@ -57,6 +60,9 @@ const App = () => (
             <Routes>
             <Route path="/" element={<Login />} />
             <Route path="/login" element={<Login />} />
+            <Route path="/subscribe" element={<Subscribe />} />
+            <Route path="/subscribe/success" element={<SubscribeSuccess />} />
+            <Route path="/subscription" element={<Subscription />} />
             <Route path="/onboarding" element={<Onboarding />} />
             <Route path="/onboarding-login" element={<OnboardingLogin />} />
             <Route path="/create-account" element={<CreateOnboardingAccount />} />

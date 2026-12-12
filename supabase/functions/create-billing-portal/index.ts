@@ -1,0 +1,110 @@
+import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.3";
+import { stripeRequest } from "../_shared/stripeBilling.ts";
+import { tenantAccessDeniedResponse } from "../_shared/tenantAccess.ts";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+
+serve(async (req) => {
+  if (req.method === "OPTIONS") {
+    return new Response(null, { headers: corsHeaders });
+  }
+
+  try {
+    const url = Deno.env.get("SUPABASE_URL") ?? Deno.env.get("PROJECT_URL") ?? "";
+    const serviceKey =
+      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? Deno.env.get("SERVICE_ROLE_KEY") ?? "";
+    if (!url || !serviceKey) {
+      return new Response(JSON.stringify({ error: "Server configuration missing." }), {
+        status: 500,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    const supabase = createClient(url, serviceKey, {
+      auth: { autoRefreshToken: false, persistSession: false },
+    });
+
+    const authHeader = req.headers.get("Authorization") || "";
+    const jwt = authHeader.replace(/^Bearer\s+/i, "");
+    if (!jwt) {
+      return new Response(JSON.stringify({ error: "Unauthorized" }), {
+        status: 401,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    const { data: userRes, error: userErr } = await supabase.auth.getUser(jwt);
+    if (userErr || !userRes?.user) {
+      return new Response(JSON.stringify({ error: "Unauthorized" }), {
+        status: 401,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    const accessDenied = await tenantAccessDeniedResponse(supabase, userRes.user.id, corsHeaders);
+    if (accessDenied) return accessDenied;
+
+    const { data: roles } = await supabase
+      .from("user_roles")
+      .select("role, tenant_id")
+      .eq("user_id", userRes.user.id)
+      .eq("role", "admin");
+
+    const tenantId = roles?.[0]?.tenant_id;
+    if (!tenantId) {
+      return new Response(JSON.stringify({ error: "Admin role required." }), {
+        status: 403,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    const { data: tenant } = await supabase
+      .from("tenants")
+      .select("stripe_customer_id")
+      .eq("id", tenantId)
+      .maybeSingle();
+
+    if (!tenant?.stripe_customer_id) {
+      return new Response(
+        JSON.stringify({
+          error: "No Stripe billing account yet. Subscribe to a paid plan first.",
+        }),
+        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+      );
+    }
+
+    const body = await req.json().catch(() => ({}));
+    const originRaw = typeof body?.origin === "string" ? body.origin.trim() : "";
+    let origin = "";
+    try {
+      const u = new URL(originRaw);
+      if (u.protocol === "http:" || u.protocol === "https:") origin = u.origin;
+    } catch {
+      /* ignore */
+    }
+    if (!origin) {
+      origin = (Deno.env.get("SITE_URL") ?? "").trim().replace(/\/+$/, "");
+    }
+
+    const session = await stripeRequest("billing_portal/sessions", {
+      customer: tenant.stripe_customer_id,
+      return_url: `${origin}/subscription`,
+    });
+
+    return new Response(JSON.stringify({ ok: true, url: session.url }), {
+      status: 200,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : "Portal failed";
+    return new Response(JSON.stringify({ error: message }), {
+      status: 400,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  }
+});

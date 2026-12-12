@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
 import { CheckCircle, XCircle, Eye, RotateCcw } from "lucide-react";
 import { useTenant } from "@/contexts/TenantContext";
+import { DRIVER_LIMIT_REACHED_MESSAGE, driverLimitForPlan, isActiveDriverStatus } from "@/lib/subscriptionTiers";
 import { Textarea } from "@/components/ui/textarea";
 import {
   Table,
@@ -212,13 +213,31 @@ export function OnboardingApplications() {
       if (status === "accepted") {
         console.log("Processing acceptance for user:", session.user_id, session.email);
         const targetTenantId = session.tenant_id || tenant?.id || null;
-        
+
         // Check if driver record already exists in driver_profiles
         const { data: existingDriver, error: checkError } = await supabase
           .from("driver_profiles")
-          .select("id, user_id, email, name")
+          .select("id, user_id, email, name, status, active")
           .eq("user_id", session.user_id)
           .maybeSingle();
+
+        // New seat required when creating a brand-new active driver profile
+        if (targetTenantId && !existingDriver) {
+          const { data: tenantRow } = await supabase
+            .from("tenants")
+            .select("subscription_plan, max_users")
+            .eq("id", targetTenantId)
+            .maybeSingle();
+          const { data: drivers } = await supabase
+            .from("driver_profiles")
+            .select("status, active")
+            .eq("tenant_id", targetTenantId);
+          const used = (drivers || []).filter((d) => isActiveDriverStatus(d.status, d.active)).length;
+          const limit = driverLimitForPlan(tenantRow?.subscription_plan, tenantRow?.max_users);
+          if (used >= limit) {
+            throw new Error(DRIVER_LIMIT_REACHED_MESSAGE);
+          }
+        }
 
         if (checkError) {
           console.error("Error checking for existing driver:", checkError);

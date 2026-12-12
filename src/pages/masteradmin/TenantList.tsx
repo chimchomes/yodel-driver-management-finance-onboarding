@@ -154,6 +154,14 @@ export default function TenantList() {
                     <div className="min-w-0">
                       <h3 className="font-semibold text-lg truncate">{tenant.company_name}</h3>
                       <p className="text-sm text-muted-foreground truncate">{tenant.primary_email}</p>
+                      <p className="text-xs text-muted-foreground truncate">
+                        Plan: {tenant.subscription_plan || "—"}
+                        {tenant.max_users != null ? ` · Max drivers ${tenant.max_users}` : ""}
+                        {tenant.subscription_status ? ` · ${tenant.subscription_status}` : ""}
+                        {tenant.subscription_current_period_end
+                          ? ` · Period ends ${new Date(tenant.subscription_current_period_end).toLocaleDateString()}`
+                          : ""}
+                      </p>
                     </div>
                   </div>
 

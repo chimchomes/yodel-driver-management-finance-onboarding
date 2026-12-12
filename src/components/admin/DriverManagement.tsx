@@ -42,6 +42,7 @@ import {
 
 type DriverProfile = {
   driver_id: string;
+  tenant_id: string | null;
   user_id: string;
   email: string;
   first_name: string | null;
@@ -230,6 +231,7 @@ export default function DriverManagement({ onDriversChanged }: { onDriversChange
         
         return {
           driver_id: driver.id,
+          tenant_id: driver.tenant_id || null,
           user_id: driver.user_id || "",
           email: driver.email || "",
           first_name: firstName,
@@ -430,6 +432,37 @@ export default function DriverManagement({ onDriversChanged }: { onDriversChange
       };
       if (selectedDriver.hasStatusColumn) {
         updatePayload.status = formData.active ? "active" : "inactive";
+      }
+
+      // Block reactivation when the tenant is already at its driver seat limit
+      if (formData.active && !selectedDriver.active) {
+        const { DRIVER_LIMIT_REACHED_MESSAGE, driverLimitForPlan, isActiveDriverStatus } = await import(
+          "@/lib/subscriptionTiers"
+        );
+        const tenantId = selectedDriver.tenant_id;
+        if (tenantId) {
+          const { data: tenantRow } = await supabase
+            .from("tenants")
+            .select("subscription_plan, max_users")
+            .eq("id", tenantId)
+            .maybeSingle();
+          const { data: peers } = await supabase
+            .from("driver_profiles")
+            .select("id, status, active")
+            .eq("tenant_id", tenantId);
+          const used = (peers || []).filter(
+            (d) => d.id !== selectedDriver.driver_id && isActiveDriverStatus(d.status, d.active),
+          ).length;
+          const limit = driverLimitForPlan(tenantRow?.subscription_plan, tenantRow?.max_users);
+          if (used >= limit) {
+            toast({
+              title: "Driver limit reached",
+              description: DRIVER_LIMIT_REACHED_MESSAGE,
+              variant: "destructive",
+            });
+            return;
+          }
+        }
       }
 
       // Update driver_profiles record (single source of truth for all driver data)

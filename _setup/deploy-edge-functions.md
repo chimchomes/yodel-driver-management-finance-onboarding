@@ -36,6 +36,11 @@ The functions to deploy already live in `supabase/functions/`. Each deployed fun
 - `send-gdpr-breach-response` (requires Edge Function secret `BREVO_API_KEY`)
 - `gdpr-request-access-link` (requires Edge Function secret `BREVO_API_KEY`)
 - `fulfill-gdpr-request`
+- `create-free-tenant`
+- `create-checkout-session` (requires `STRIPE_SECRET_KEY`, `STRIPE_PRICE_TIER2`, `STRIPE_PRICE_TIER3`)
+- `create-billing-portal` (requires `STRIPE_SECRET_KEY`)
+- `change-subscription` (requires `STRIPE_SECRET_KEY`, price secrets)
+- `stripe-webhook` (requires `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`)
 
 `supabase/functions/_shared` is shared code used by those functions. It is not a function entrypoint and is not deployed as its own function.
 
@@ -157,7 +162,7 @@ Fix the secret or the function code, then use **Re-run jobs** on that workflow r
 
 ## 7. Function secrets stay in Supabase
 
-Set these secrets in the Supabase dashboard under Edge Function secrets. Name the project URL `SUPABASE_URL`, the service role key `SUPABASE_SERVICE_ROLE_KEY`, and the anon key `SUPABASE_ANON_KEY`. For GDPR lawful-basis and access-package emails set `BREVO_API_KEY` (and optionally `BREVO_FROM_EMAIL` for a verified sender address).
+Set these secrets in the Supabase dashboard under Edge Function secrets. Name the project URL `SUPABASE_URL`, the service role key `SUPABASE_SERVICE_ROLE_KEY`, and the anon key `SUPABASE_ANON_KEY`. For GDPR lawful-basis and access-package emails set `BREVO_API_KEY` (and optionally `BREVO_FROM_EMAIL` for a verified sender address). For Stripe subscriptions set `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_TIER2`, `STRIPE_PRICE_TIER3`, and optionally `SITE_URL`.
 
 Set them once at the project level. Core secrets are shared by every Edge Function. They are not set per function.
 
