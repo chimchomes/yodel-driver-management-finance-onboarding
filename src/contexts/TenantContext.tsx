@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState, useCallback, ReactNode } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { useIdleSessionTimeout } from "@/hooks/useIdleSessionTimeout";
 import { rejectIfTenantDisabled } from "@/lib/tenantAccess";
 
 export interface Tenant {
@@ -44,6 +45,8 @@ export const TenantProvider = ({ children }: { children: ReactNode }) => {
   const [tenant, setTenant] = useState<Tenant | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isMasterAdmin, setIsMasterAdmin] = useState(false);
+
+  useIdleSessionTimeout();
 
   const loadTenantData = useCallback(async () => {
     try {
