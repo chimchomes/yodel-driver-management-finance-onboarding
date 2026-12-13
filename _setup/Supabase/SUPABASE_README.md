@@ -13,9 +13,7 @@ Change the passwords below before any live project. Do not commit real productio
 3. `supabase/1 - setup/03_storage.sql` — empty buckets and storage policies. It creates driver-documents (private) and delivery-files (public read), plus storage policies. Run it after the schema (helpers must exist).
 4. `supabase/1 - setup/04_gdpr_requests.sql` (+ later GDPR files as needed) — GDPR request tables.
 5. `supabase/1 - setup/07_email_credits.sql` — one-off Brevo email credit requests (tenant requests; master admin approves/denies). For existing DBs use `migrate_email_credits.sql`.
-6. `supabase/1 - setup/08_invoice_provider_field_maps.sql` — `invoice_providers` + `invoice_provider_field_maps` (field-driven multi-provider maps into the SOT finance tables). For existing DBs use `migrate_invoice_provider_field_maps.sql`.
-7. `supabase/1 - setup/09_seed_invoice_providers.sql` — seeds the `yodel` provider and starter field-map rows.
-8. `supabase/2 - users/` account seeds (master admin, admin, HR, driver) — see table below.
+6. `supabase/2 - users/` account seeds (master admin, admin, HR, driver) — see table below.
 
 Parked product notes for these features: `1 - setup/PARKED_DECISIONS.md`.
 

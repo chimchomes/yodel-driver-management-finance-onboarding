@@ -17,7 +17,7 @@ These are product decisions captured for future implementation. Schema scaffoldi
 - Extraction should become **field-driven**, not hard-coded only to Yodel.
 - Each new provider gets its own **field mapping** rows.
 - The **core extraction schema and calculations stay untouched** as the single source of truth — including the five uppercase finance tables below.
-- Schema: `08_invoice_provider_field_maps.sql` (+ migrate twin).
+- Schema scaffolding for provider field maps is not in this folder; keep using the uppercase SOT tables as-is.
 
 ## 3. Uppercase finance table names — no rename
 

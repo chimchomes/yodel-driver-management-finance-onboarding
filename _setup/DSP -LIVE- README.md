@@ -15,7 +15,7 @@ Database setup
 	Option A — One-shot combined script (recommended for a fresh install):
 		_setup\Supabase\1 - setup\one_script_setup.sql
 		(Combines scripts 01 through 05 below in numeric order.)
-		Then run the additive scripts 07 → 08 → 09 below (not yet folded into one_script_setup.sql).
+		Then run the additive script 07 below (not yet folded into one_script_setup.sql).
 
 	Option B — Run the individual scripts in order:
 		1) _setup\Supabase\1 - setup\01_schema.sql
@@ -31,15 +31,6 @@ Database setup
 			- Tenant admin requests credits; master admin approves/denies.
 			- Approved credits do not roll into the regular monthly Brevo quota.
 			- Existing DBs: use migrate_email_credits.sql instead (safe to re-run).
-		8) _setup\Supabase\1 - setup\08_invoice_provider_field_maps.sql
-			- Creates invoice_providers and invoice_provider_field_maps.
-			- Documents that the five uppercase finance tables remain the SOT (no rename):
-			  ADJUSTMENT_DETAIL, ADJUSTMENT_SUMMARY, DAILY_PAY_QTY, DAILY_PAY_SUMMARY, WEEKLY_PAY.
-			- Existing DBs: use migrate_invoice_provider_field_maps.sql instead (safe to re-run).
-		9) _setup\Supabase\1 - setup\09_seed_invoice_providers.sql
-			- Seeds the yodel provider and starter field-map rows into the SOT columns.
-			- Run after 08 (or after migrate_invoice_provider_field_maps.sql).
-
 	Parked product notes (no extra SQL to run):
 		_setup\Supabase\1 - setup\PARKED_DECISIONS.md
 		- Bulk invite email credits (master-admin controlled one-off pool).
@@ -47,10 +38,7 @@ Database setup
 		- Uppercase finance table names: leave as-is.
 		Note: schema/seed above prepares the database; dashboard UI and invite-send wiring for credits, and the field-driven parser, are future app work.
 
-	Existing live projects (already past 01–06): run only the migrate_* files then the seed:
-		1) migrate_email_credits.sql
-		2) migrate_invoice_provider_field_maps.sql
-		3) 09_seed_invoice_providers.sql
+	Existing live projects (already past 01–06): run only migrate_email_credits.sql for email credits.
 
 3) Deploy Edge Functions in Supabase
 	Note: Pushing to main triggers .github\workflows\deploy-supabase-functions.yml, which deploys all functions automatically (requires GitHub repo secrets SUPABASE_ACCESS_TOKEN and SUPABASE_PROJECT_REF). See _setup\deploy-edge-functions.md for details.
@@ -157,7 +145,7 @@ Log in with the new password
 you're now able to create a tenant with an admin
 that admin can create the rest of the staff. 
 user Onboarding is ready
-Invoice Upload is ready (Yodel hard-coded parser today; provider field maps are seeded for a future field-driven extractor — SOT tables unchanged)
+Invoice Upload is ready
 
 10) Stripe subscriptions (tiers)
 	1) Run SQL (existing DBs): _setup\Supabase\1 - setup\migrate_tenant_stripe_fields.sql
