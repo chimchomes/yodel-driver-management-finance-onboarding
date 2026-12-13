@@ -159,8 +159,11 @@ BEGIN
     EXCEPTION WHEN undefined_table THEN NULL;
     END;
     BEGIN
-      DELETE FROM auth.refresh_tokens WHERE user_id = uid;
-    EXCEPTION WHEN undefined_table THEN NULL;
+      -- GoTrue stores refresh_tokens.user_id as varchar, not uuid.
+      DELETE FROM auth.refresh_tokens WHERE user_id = uid::text;
+    EXCEPTION
+      WHEN undefined_table THEN NULL;
+      WHEN undefined_column THEN NULL;
     END;
     BEGIN
       DELETE FROM auth.sessions WHERE user_id = uid;
