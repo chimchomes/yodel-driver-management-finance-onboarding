@@ -335,6 +335,51 @@ export function priceIdForTier(tier: SubscriptionTier): string | null {
   return null;
 }
 
+/**
+ * Short-lived project JWT for post-checkout complete-paid-signup (gateway verify_jwt).
+ * Requires edge secret SUPABASE_JWT_SECRET (or JWT_SECRET) = project JWT secret from API settings.
+ */
+export async function mintCheckoutAccessToken(opts: {
+  sessionId: string;
+  adminEmail: string;
+  ttlSeconds?: number;
+}): Promise<string> {
+  const secret =
+    (Deno.env.get("SUPABASE_JWT_SECRET") ?? "").trim() ||
+    (Deno.env.get("JWT_SECRET") ?? "").trim();
+  if (!secret) {
+    throw new Error(
+      "Missing SUPABASE_JWT_SECRET (or JWT_SECRET). Set it to the project's JWT secret so checkout can mint a short-lived access token.",
+    );
+  }
+
+  const { create, getNumericDate } = await import("https://deno.land/x/djwt@v3.0.2/mod.ts");
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+
+  const ttl = opts.ttlSeconds && opts.ttlSeconds > 0 ? opts.ttlSeconds : 60 * 60 * 2;
+  return await create(
+    { alg: "HS256", typ: "JWT" },
+    {
+      // Claims the Supabase gateway accepts for verify_jwt
+      role: "authenticated",
+      iss: "supabase",
+      aud: "authenticated",
+      sub: `checkout:${opts.sessionId}`,
+      checkout_session_id: opts.sessionId,
+      admin_email: opts.adminEmail.toLowerCase(),
+      iat: getNumericDate(0),
+      exp: getNumericDate(ttl),
+    },
+    key,
+  );
+}
+
 export function tierFromPriceId(priceId: string): SubscriptionTier | null {
   const t2 = (Deno.env.get("STRIPE_PRICE_TIER2") ?? "").trim();
   const t3 = (Deno.env.get("STRIPE_PRICE_TIER3") ?? "").trim();

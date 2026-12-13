@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.3";
 import {
+  mintCheckoutAccessToken,
   parseCompanySignup,
   priceIdForTier,
   stripeRequest,
@@ -102,8 +103,19 @@ serve(async (req) => {
     }
 
     const session = await stripeRequest("checkout/sessions", params);
+    const sessionId = String(session.id || "");
+    if (!sessionId || !session.url) {
+      throw new Error("Stripe did not return a checkout session.");
+    }
+
+    // Short-lived JWT so SubscribeSuccess can call complete-paid-signup with verify_jwt on.
+    const accessToken = await mintCheckoutAccessToken({
+      sessionId,
+      adminEmail: signup.admin_email,
+    });
+
     return new Response(
-      JSON.stringify({ ok: true, url: session.url, sessionId: session.id }),
+      JSON.stringify({ ok: true, url: session.url, sessionId, accessToken }),
       { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } },
     );
   } catch (error: unknown) {

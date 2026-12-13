@@ -1,2 +1,2 @@
-# Public post-checkout page (user is not logged in yet).
-verify_jwt = false
+# Gateway JWT required. SubscribeSuccess sends the short-lived token minted at checkout.
+verify_jwt = true

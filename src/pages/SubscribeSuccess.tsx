@@ -1,18 +1,22 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
-type StoredAdmin = { admin_email?: string; admin_password?: string };
+type StoredAdmin = {
+  admin_email?: string;
+  admin_password?: string;
+  access_token?: string;
+  session_id?: string;
+};
 
 function readStoredAdmin(): StoredAdmin | null {
   try {
     const raw = sessionStorage.getItem("paid_signup_admin");
     if (!raw) return null;
     const parsed = JSON.parse(raw) as StoredAdmin;
-    if (!parsed?.admin_email || !parsed?.admin_password) return null;
+    if (!parsed?.admin_email || !parsed?.admin_password || !parsed?.access_token) return null;
     return parsed;
   } catch {
     return null;
@@ -27,25 +31,47 @@ function clearStoredAdmin() {
   }
 }
 
-type FunctionsHttpErrorLike = {
-  message?: string;
-  context?: { json?: () => Promise<{ error?: string } | null> };
-};
-
-async function detailFromInvoke(
-  error: unknown,
-  data?: { error?: string } | null,
-): Promise<string> {
-  if (data?.error) return data.error;
-  const ctx = error as FunctionsHttpErrorLike | null;
-  try {
-    const body = await ctx?.context?.json?.();
-    if (body?.error) return body.error;
-  } catch {
-    /* keep fallback */
+async function invokeCompletePaidSignup(
+  accessToken: string,
+  body: Record<string, unknown>,
+): Promise<Record<string, unknown>> {
+  const baseUrl = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.replace(/\/+$/, "");
+  const anonKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined;
+  if (!baseUrl || !anonKey) {
+    throw new Error("Missing Supabase URL or publishable key.");
   }
-  if (error instanceof Error && error.message) return error.message;
-  return "Could not finish admin setup.";
+
+  const res = await fetch(`${baseUrl}/functions/v1/complete-paid-signup`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      apikey: anonKey,
+      // Short-lived checkout JWT (gateway verify_jwt). Do not use the logged-out anon key here.
+      Authorization: `Bearer ${accessToken}`,
+    },
+    body: JSON.stringify(body),
+  });
+
+  let payload: Record<string, unknown> = {};
+  try {
+    payload = (await res.json()) as Record<string, unknown>;
+  } catch {
+    /* non-JSON */
+  }
+
+  if (!res.ok) {
+    const msg =
+      typeof payload.error === "string"
+        ? payload.error
+        : typeof payload.message === "string"
+          ? payload.message
+          : `Edge Function returned ${res.status}`;
+    throw new Error(msg);
+  }
+  if (typeof payload.error === "string" && payload.error) {
+    throw new Error(payload.error);
+  }
+  return payload;
 }
 
 export default function SubscribeSuccess() {
@@ -73,33 +99,30 @@ export default function SubscribeSuccess() {
 
     const finishWithStoredPassword = async (adminEmailHint: string) => {
       const stored = readStoredAdmin();
-      if (!stored?.admin_password) {
+      if (!stored?.admin_password || !stored?.access_token) {
         setMissingPassword(true);
         return;
       }
       setCompleting(true);
       try {
-        const { data, error } = await supabase.functions.invoke("complete-paid-signup", {
-          body: {
-            mode: "complete",
-            session_id: sessionId,
-            admin_email: (stored.admin_email || adminEmailHint).trim(),
-            password: stored.admin_password,
-            confirm_password: stored.admin_password,
-          },
+        const data = await invokeCompletePaidSignup(stored.access_token, {
+          mode: "complete",
+          session_id: sessionId,
+          admin_email: (stored.admin_email || adminEmailHint).trim(),
+          password: stored.admin_password,
+          confirm_password: stored.admin_password,
         });
-        if (error || data?.error) {
-          throw new Error(await detailFromInvoke(error, data));
-        }
+        if (cancelled) return;
         clearStoredAdmin();
         setAdminReady(true);
         toast({
           title: "Admin account ready",
           description:
-            data?.message ||
+            (typeof data.message === "string" && data.message) ||
             "Sign in with the email and temporary password you set before payment. You will change it on first login.",
         });
       } catch (err: unknown) {
+        if (cancelled) return;
         setStatusError(err instanceof Error ? err.message : "Could not finish admin setup.");
       } finally {
         setCompleting(false);
@@ -108,21 +131,25 @@ export default function SubscribeSuccess() {
 
     const loadStatus = async () => {
       attempts += 1;
+      const stored = readStoredAdmin();
+      if (!stored?.access_token) {
+        setMissingPassword(true);
+        setLoadingStatus(false);
+        return;
+      }
       try {
-        const { data, error } = await supabase.functions.invoke("complete-paid-signup", {
-          body: { mode: "status", session_id: sessionId },
+        const data = await invokeCompletePaidSignup(stored.access_token, {
+          mode: "status",
+          session_id: sessionId,
         });
-        if (error || data?.error) {
-          throw new Error(await detailFromInvoke(error, data));
-        }
         if (cancelled) return;
-        setCompanyName(String(data?.companyName || ""));
-        const ready = Boolean(data?.adminReady);
+        setCompanyName(String(data.companyName || ""));
+        const ready = Boolean(data.adminReady);
         setAdminReady(ready);
         setStatusError("");
         setLoadingStatus(false);
         if (!ready) {
-          await finishWithStoredPassword(String(data?.adminEmail || ""));
+          await finishWithStoredPassword(String(data.adminEmail || ""));
         } else {
           clearStoredAdmin();
         }
@@ -178,8 +205,8 @@ export default function SubscribeSuccess() {
           {!loadingStatus && !completing && !statusError && missingPassword && !adminReady && (
             <div className="space-y-3">
               <p className="text-sm text-muted-foreground">
-                Payment succeeded, but the temporary password from Subscribe was not available in this browser session.
-                Return to Subscribe and complete checkout again from the same browser, or contact support.
+                Payment succeeded, but the temporary password or checkout access token from Subscribe was not available
+                in this browser session. Return to Subscribe and complete checkout again from the same browser.
               </p>
               <Button asChild variant="outline" className="w-full">
                 <Link to="/subscribe">Back to Subscribe</Link>

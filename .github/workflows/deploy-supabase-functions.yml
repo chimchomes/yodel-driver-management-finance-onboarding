@@ -24,5 +24,4 @@ jobs:
           supabase functions deploy --project-ref "$SUPABASE_PROJECT_REF"
           # Stripe webhooks have no Supabase JWT; signature verification is inside the function.
           supabase functions deploy stripe-webhook --project-ref "$SUPABASE_PROJECT_REF" --no-verify-jwt
-          # Post-checkout success page runs while the subscriber is still logged out.
-          supabase functions deploy complete-paid-signup --project-ref "$SUPABASE_PROJECT_REF" --no-verify-jwt
+          # complete-paid-signup uses verify_jwt=true; callers send the short-lived checkout JWT.
