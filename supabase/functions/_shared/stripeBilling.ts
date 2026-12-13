@@ -112,10 +112,25 @@ export async function createTenant(
   if (opts.stripeSubscriptionId) {
     const { data: existing } = await supabase
       .from("tenants")
-      .select("id")
+      .select("id, stripe_customer_id, stripe_subscription_id, subscription_status")
       .eq("stripe_subscription_id", opts.stripeSubscriptionId)
       .maybeSingle();
     if (existing?.id) {
+      // Backfill if webhook/complete raced and one side had empty customer/sub fields.
+      const patch: Record<string, unknown> = {};
+      if (!existing.stripe_customer_id && opts.stripeCustomerId) {
+        patch.stripe_customer_id = opts.stripeCustomerId;
+      }
+      if (!existing.stripe_subscription_id && opts.stripeSubscriptionId) {
+        patch.stripe_subscription_id = opts.stripeSubscriptionId;
+      }
+      if (!existing.subscription_status && opts.subscriptionStatus) {
+        patch.subscription_status = opts.subscriptionStatus;
+      }
+      if (Object.keys(patch).length > 0) {
+        patch.updated_at = new Date().toISOString();
+        await supabase.from("tenants").update(patch).eq("id", existing.id);
+      }
       return { tenantId: existing.id };
     }
   }

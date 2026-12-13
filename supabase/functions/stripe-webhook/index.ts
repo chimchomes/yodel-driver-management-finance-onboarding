@@ -137,10 +137,19 @@ serve(async (req) => {
         if (subscriptionId) {
           const { data: existing } = await supabase
             .from("tenants")
-            .select("id")
+            .select("id, stripe_customer_id")
             .eq("stripe_subscription_id", subscriptionId)
             .maybeSingle();
           if (existing) {
+            if (!existing.stripe_customer_id && customerId) {
+              await supabase
+                .from("tenants")
+                .update({
+                  stripe_customer_id: customerId,
+                  updated_at: new Date().toISOString(),
+                })
+                .eq("id", existing.id);
+            }
             return new Response(JSON.stringify({ received: true, skipped: "already_created" }), {
               status: 200,
               headers: { ...corsHeaders, "Content-Type": "application/json" },

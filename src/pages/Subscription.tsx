@@ -44,13 +44,27 @@ export default function Subscription() {
     })();
   }, [tenant?.id]);
 
+  const hasStripeBilling = Boolean(tenant?.stripe_customer_id);
+
   const openPortal = async () => {
+    if (!hasStripeBilling) {
+      toast({
+        title: "Billing portal",
+        description: "No Stripe billing account yet. Subscribe to a paid plan first.",
+        variant: "destructive",
+      });
+      return;
+    }
     setLoading(true);
     try {
       const { data, error } = await supabase.functions.invoke("create-billing-portal", {
         body: { origin: window.location.origin },
       });
-      if (error) throw error;
+      if (error) {
+        type FnErr = { context?: { json?: () => Promise<{ error?: string } | null> } };
+        const body = await (error as FnErr).context?.json?.().catch(() => null);
+        throw new Error(body?.error || error.message || "Portal failed");
+      }
       if (data?.error) throw new Error(data.error);
       if (!data?.url) throw new Error("No portal URL.");
       window.location.href = data.url as string;
@@ -112,12 +126,18 @@ export default function Subscription() {
               })}
             </div>
 
-            <Button type="button" variant="outline" disabled={loading} onClick={() => void openPortal()}>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={loading || !hasStripeBilling}
+              onClick={() => void openPortal()}
+            >
               Manage plan, card &amp; cancellations (Stripe)
             </Button>
             <p className="text-xs text-muted-foreground">
-              Plan changes, card updates, and cancellations are handled only in the Stripe customer
-              portal. Master Admin can disable access if a subscription lapses.
+              {hasStripeBilling
+                ? "Plan changes, card updates, and cancellations are handled only in the Stripe customer portal. Master Admin can disable access if a subscription lapses."
+                : "This company has no Stripe customer linked yet, so the billing portal is unavailable. Paid signups from /subscribe create that link; Free or pre-Stripe tenants need a paid Checkout before Manage plan works."}
             </p>
           </CardContent>
         </Card>
