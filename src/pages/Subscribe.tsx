@@ -120,7 +120,7 @@ export default function Subscribe() {
       if (data?.error) throw new Error(data.error);
       if (!data?.url) throw new Error("No checkout URL returned.");
       if (!data?.accessToken || typeof data.accessToken !== "string") {
-        throw new Error("Checkout did not return an access token. Check SUPABASE_JWT_SECRET is set.");
+        throw new Error("Checkout did not return an access token. Check JWT_SECRET is set on Edge Function secrets.");
       }
       // Password + short-lived JWT for complete-paid-signup (never send password in Stripe metadata).
       try {

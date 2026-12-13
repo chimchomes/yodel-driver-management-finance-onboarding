@@ -337,19 +337,18 @@ export function priceIdForTier(tier: SubscriptionTier): string | null {
 
 /**
  * Short-lived project JWT for post-checkout complete-paid-signup (gateway verify_jwt).
- * Requires edge secret SUPABASE_JWT_SECRET (or JWT_SECRET) = project JWT secret from API settings.
+ * Requires edge secret JWT_SECRET = project JWT secret from API settings.
+ * (Do not use SUPABASE_JWT_SECRET — the SUPABASE_ prefix is reserved and blocked for custom secrets.)
  */
 export async function mintCheckoutAccessToken(opts: {
   sessionId: string;
   adminEmail: string;
   ttlSeconds?: number;
 }): Promise<string> {
-  const secret =
-    (Deno.env.get("SUPABASE_JWT_SECRET") ?? "").trim() ||
-    (Deno.env.get("JWT_SECRET") ?? "").trim();
+  const secret = (Deno.env.get("JWT_SECRET") ?? "").trim();
   if (!secret) {
     throw new Error(
-      "Missing SUPABASE_JWT_SECRET (or JWT_SECRET). Set it to the project's JWT secret so checkout can mint a short-lived access token.",
+      "Missing JWT_SECRET. Set this edge secret to the project's JWT secret (API settings) so checkout can mint a short-lived access token.",
     );
   }
 
