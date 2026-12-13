@@ -1,12 +1,13 @@
 -- Local/dev seed: one master admin login only. No tenants.
 --
--- Edit the four values in the DECLARE block below, then run this whole file.
--- Those variables are used for the auth user, the email identity, and metadata.
+-- Edit the three values in the DECLARE block below (first name, surname, email),
+-- then run this whole file. Those are used for the auth user, the email identity,
+-- and name metadata. Password stays ChangeMe-Master-1.
 --
 -- Intended flow:
 --   1. Apply 01_schema.sql, then 02_seed.sql (no tenants), then this file.
---   2. Set master_admin_email (and name / password if you want) in DECLARE.
---   3. Log in with that email and master_admin_password.
+--   2. Set master_admin_first_name, master_admin_surname, and master_admin_email.
+--   3. Log in with that email and the password ChangeMe-Master-1.
 --   4. First login forces a password change (requires_password_change).
 --   5. After that, create the first tenant through the app.
 --
@@ -22,7 +23,7 @@
 --   2. One email identity for that user, so password login can work.
 --   3. One public.user_roles row: master_admin with tenant_id null.
 --
--- Fixed ids (also declared below; do not change after the first successful run):
+-- Fixed ids:
 --   master admin user      11111111-1111-4111-8111-111111111111
 --   master admin identity  44444444-4444-4444-8444-444444444444
 --   user_roles master_admin 33333333-3333-4333-8333-333333333331
@@ -58,18 +59,11 @@
 
 DO $$
 DECLARE
-  -- >>> Edit these once. They are used everywhere below. <<<
-  master_admin_email text := 'REPLACE_WITH_YOUR_REAL_EMAIL@example.com';
-  master_admin_password text := 'ChangeMe-Master-1';
+  -- >>> Edit these three. They are used everywhere the name or email is written. <<<
   master_admin_first_name text := 'Master';
   master_admin_surname text := 'Admin';
-
-  master_admin_user_id uuid := '11111111-1111-4111-8111-111111111111';
-  master_admin_identity_id uuid := '44444444-4444-4444-8444-444444444444';
-  master_admin_role_id uuid := '33333333-3333-4333-8333-333333333331';
-  master_admin_full_name text;
+  master_admin_email text := 'REPLACE_WITH_YOUR_REAL_EMAIL@example.com';
 BEGIN
-  master_admin_full_name := trim(both ' ' FROM master_admin_first_name || ' ' || master_admin_surname);
 
   INSERT INTO auth.users (
       instance_id,
@@ -97,15 +91,15 @@ BEGIN
   )
   SELECT
       '00000000-0000-0000-0000-000000000000',
-      master_admin_user_id,
+      '11111111-1111-4111-8111-111111111111',
       'authenticated',
       'authenticated',
       master_admin_email,
-      extensions.crypt(master_admin_password, extensions.gen_salt('bf')),
+      extensions.crypt('ChangeMe-Master-1', extensions.gen_salt('bf')),
       now(),
       '{"provider":"email","providers":["email"]}'::jsonb,
       jsonb_build_object(
-          'full_name', master_admin_full_name,
+          'full_name', trim(both ' ' FROM master_admin_first_name || ' ' || master_admin_surname),
           'first_name', master_admin_first_name,
           'surname', master_admin_surname,
           'requires_password_change', true
@@ -126,7 +120,7 @@ BEGIN
   WHERE NOT EXISTS (
       SELECT 1
       FROM auth.users
-      WHERE id = master_admin_user_id
+      WHERE id = '11111111-1111-4111-8111-111111111111'
   );
 
   INSERT INTO auth.identities (
@@ -139,11 +133,11 @@ BEGIN
       updated_at
   )
   SELECT
-      master_admin_identity_id,
-      master_admin_user_id,
-      master_admin_user_id::text,
+      '44444444-4444-4444-8444-444444444444',
+      '11111111-1111-4111-8111-111111111111',
+      '11111111-1111-4111-8111-111111111111',
       jsonb_build_object(
-          'sub', master_admin_user_id::text,
+          'sub', '11111111-1111-4111-8111-111111111111',
           'email', master_admin_email,
           'email_verified', true,
           'phone_verified', false
@@ -154,7 +148,7 @@ BEGIN
   WHERE NOT EXISTS (
       SELECT 1
       FROM auth.identities
-      WHERE user_id = master_admin_user_id
+      WHERE user_id = '11111111-1111-4111-8111-111111111111'
         AND provider = 'email'
   );
 
@@ -162,8 +156,8 @@ BEGIN
   -- role, so the master admin can sign in before any company exists.
   INSERT INTO public.user_roles (id, user_id, role, tenant_id)
   VALUES (
-      master_admin_role_id,
-      master_admin_user_id,
+      '33333333-3333-4333-8333-333333333331',
+      '11111111-1111-4111-8111-111111111111',
       'master_admin'::public.app_role,
       NULL
   )
