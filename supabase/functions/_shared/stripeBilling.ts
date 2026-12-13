@@ -157,6 +157,21 @@ export async function createTenant(
   return { tenantId: tenant.id };
 }
 
+async function findAuthUserByEmail(
+  supabase: SupabaseClient,
+  email: string,
+): Promise<{ id: string } | null> {
+  const target = email.trim().toLowerCase();
+  for (let page = 1; page <= 20; page += 1) {
+    const { data, error } = await supabase.auth.admin.listUsers({ page, perPage: 200 });
+    if (error) throw new Error(error.message || "Could not look up existing admin email.");
+    const found = (data?.users || []).find((u) => (u.email || "").toLowerCase() === target);
+    if (found?.id) return { id: found.id };
+    if ((data?.users || []).length < 200) return null;
+  }
+  return null;
+}
+
 /** Creates the admin auth user with the given password and requires_password_change. */
 export async function createAdminForTenant(
   supabase: SupabaseClient,
@@ -179,16 +194,17 @@ export async function createAdminForTenant(
     .maybeSingle();
 
   const fullName = `${opts.signup.admin_first_name} ${opts.signup.admin_surname}`.trim();
+  const meta = {
+    full_name: fullName,
+    first_name: opts.signup.admin_first_name,
+    surname: opts.signup.admin_surname,
+    requires_password_change: true,
+  };
 
   if (existingRole?.user_id) {
     const { error: updErr } = await supabase.auth.admin.updateUserById(existingRole.user_id, {
       password: opts.password,
-      user_metadata: {
-        full_name: fullName,
-        first_name: opts.signup.admin_first_name,
-        surname: opts.signup.admin_surname,
-        requires_password_change: true,
-      },
+      user_metadata: meta,
     });
     if (updErr) throw new Error(updErr.message || "Could not update admin password.");
     return { adminUserId: existingRole.user_id, alreadyExists: true };
@@ -198,36 +214,63 @@ export async function createAdminForTenant(
     email: opts.signup.admin_email,
     password: opts.password,
     email_confirm: true,
-    user_metadata: {
-      full_name: fullName,
+    user_metadata: meta,
+  });
+
+  let adminUserId = created?.user?.id || "";
+  let alreadyExists = false;
+
+  if (createErr || !adminUserId) {
+    // Email may already exist from a prior signup attempt — reuse that auth user.
+    const existing = await findAuthUserByEmail(supabase, opts.signup.admin_email);
+    if (!existing?.id) {
+      throw new Error(createErr?.message || "Could not create admin account.");
+    }
+    adminUserId = existing.id;
+    alreadyExists = true;
+    const { error: updErr } = await supabase.auth.admin.updateUserById(adminUserId, {
+      password: opts.password,
+      email_confirm: true,
+      user_metadata: meta,
+    });
+    if (updErr) throw new Error(updErr.message || "Could not update existing admin account.");
+  }
+
+  const { data: roleRow } = await supabase
+    .from("user_roles")
+    .select("id")
+    .eq("user_id", adminUserId)
+    .eq("tenant_id", opts.tenantId)
+    .eq("role", "admin")
+    .maybeSingle();
+  if (!roleRow) {
+    const { error: roleErr } = await supabase.from("user_roles").insert({
+      user_id: adminUserId,
+      role: "admin",
+      tenant_id: opts.tenantId,
+    });
+    if (roleErr) throw new Error(roleErr.message);
+  }
+
+  const { data: profileRow } = await supabase
+    .from("staff_profiles")
+    .select("user_id")
+    .eq("user_id", adminUserId)
+    .eq("tenant_id", opts.tenantId)
+    .maybeSingle();
+  if (!profileRow) {
+    const { error: profileErr } = await supabase.from("staff_profiles").insert({
+      user_id: adminUserId,
+      tenant_id: opts.tenantId,
+      email: opts.signup.admin_email,
       first_name: opts.signup.admin_first_name,
       surname: opts.signup.admin_surname,
-      requires_password_change: true,
-    },
-  });
-  if (createErr || !created?.user) {
-    throw new Error(createErr?.message || "Could not create admin account.");
+      full_name: fullName,
+    });
+    if (profileErr) throw new Error(profileErr.message);
   }
-  const adminUserId = created.user.id;
 
-  const { error: roleErr } = await supabase.from("user_roles").insert({
-    user_id: adminUserId,
-    role: "admin",
-    tenant_id: opts.tenantId,
-  });
-  if (roleErr) throw new Error(roleErr.message);
-
-  const { error: profileErr } = await supabase.from("staff_profiles").insert({
-    user_id: adminUserId,
-    tenant_id: opts.tenantId,
-    email: opts.signup.admin_email,
-    first_name: opts.signup.admin_first_name,
-    surname: opts.signup.admin_surname,
-    full_name: fullName,
-  });
-  if (profileErr) throw new Error(profileErr.message);
-
-  return { adminUserId, alreadyExists: false };
+  return { adminUserId, alreadyExists };
 }
 
 /** Free plan: create tenant + admin in one step with the password from the form. */

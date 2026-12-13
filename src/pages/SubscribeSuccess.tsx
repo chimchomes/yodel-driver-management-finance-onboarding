@@ -27,6 +27,27 @@ function clearStoredAdmin() {
   }
 }
 
+type FunctionsHttpErrorLike = {
+  message?: string;
+  context?: { json?: () => Promise<{ error?: string } | null> };
+};
+
+async function detailFromInvoke(
+  error: unknown,
+  data?: { error?: string } | null,
+): Promise<string> {
+  if (data?.error) return data.error;
+  const ctx = error as FunctionsHttpErrorLike | null;
+  try {
+    const body = await ctx?.context?.json?.();
+    if (body?.error) return body.error;
+  } catch {
+    /* keep fallback */
+  }
+  if (error instanceof Error && error.message) return error.message;
+  return "Could not finish admin setup.";
+}
+
 export default function SubscribeSuccess() {
   const navigate = useNavigate();
   const { toast } = useToast();
@@ -67,8 +88,9 @@ export default function SubscribeSuccess() {
             confirm_password: stored.admin_password,
           },
         });
-        if (error) throw error;
-        if (data?.error) throw new Error(data.error);
+        if (error || data?.error) {
+          throw new Error(await detailFromInvoke(error, data));
+        }
         clearStoredAdmin();
         setAdminReady(true);
         toast({
@@ -90,8 +112,9 @@ export default function SubscribeSuccess() {
         const { data, error } = await supabase.functions.invoke("complete-paid-signup", {
           body: { mode: "status", session_id: sessionId },
         });
-        if (error) throw error;
-        if (data?.error) throw new Error(data.error);
+        if (error || data?.error) {
+          throw new Error(await detailFromInvoke(error, data));
+        }
         if (cancelled) return;
         setCompanyName(String(data?.companyName || ""));
         const ready = Boolean(data?.adminReady);
