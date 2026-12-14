@@ -288,6 +288,141 @@ export async function createAdminForTenant(
   return { adminUserId, alreadyExists };
 }
 
+const CHECKOUT_PASSWORD_TABLE = "checkout_signup_passwords";
+
+/** Persist the temporary password server-side, keyed by the Stripe Checkout session id. */
+export async function stashCheckoutPassword(
+  supabase: SupabaseClient,
+  sessionId: string,
+  password: string,
+): Promise<void> {
+  const { error } = await supabase.from(CHECKOUT_PASSWORD_TABLE).insert({
+    checkout_session_id: sessionId,
+    password,
+  });
+  if (error) {
+    console.error("checkout password stash insert failed", error.code || "unknown");
+    throw new Error("Could not store the temporary password for this checkout.");
+  }
+}
+
+/**
+ * Create the admin auth user from the stashed checkout password.
+ * Does not invent a password. Consumes the stash only after the user exists.
+ */
+export async function createAdminFromCheckoutStash(
+  supabase: SupabaseClient,
+  opts: {
+    tenantId: string;
+    signup: CompanySignupPayload;
+    sessionId: string;
+  },
+): Promise<"created" | "already_linked" | "missing_password"> {
+  const { data: existingAdmin, error: roleLookupError } = await supabase
+    .from("user_roles")
+    .select("user_id")
+    .eq("tenant_id", opts.tenantId)
+    .eq("role", "admin")
+    .limit(1)
+    .maybeSingle();
+  if (roleLookupError) {
+    throw new Error(roleLookupError.message || "Could not look up company admin.");
+  }
+
+  if (existingAdmin?.user_id) {
+    if (opts.sessionId) {
+      await supabase.from(CHECKOUT_PASSWORD_TABLE).delete().eq("checkout_session_id", opts.sessionId);
+    }
+    return "already_linked";
+  }
+
+  if (!opts.sessionId) return "missing_password";
+
+  const { data: stash, error: stashError } = await supabase
+    .from(CHECKOUT_PASSWORD_TABLE)
+    .select("password")
+    .eq("checkout_session_id", opts.sessionId)
+    .maybeSingle();
+  if (stashError) {
+    console.error("checkout password stash read failed", stashError.code || "unknown");
+    return "missing_password";
+  }
+
+  const password = typeof stash?.password === "string" ? stash.password : "";
+  if (!password || password.length < 8) return "missing_password";
+
+  await createAdminForTenant(supabase, {
+    tenantId: opts.tenantId,
+    signup: opts.signup,
+    password,
+  });
+
+  const { error: deleteError } = await supabase
+    .from(CHECKOUT_PASSWORD_TABLE)
+    .delete()
+    .eq("checkout_session_id", opts.sessionId);
+  if (deleteError) {
+    console.error("checkout password stash delete failed", deleteError.code || "unknown");
+  }
+  return "created";
+}
+
+/**
+ * Link an already-created auth user to a tenant. Does not create the user or set a password.
+ * Returns null when no auth user exists for the admin email.
+ */
+export async function linkExistingAdminToTenant(
+  supabase: SupabaseClient,
+  opts: {
+    tenantId: string;
+    signup: CompanySignupPayload;
+  },
+): Promise<{ adminUserId: string } | null> {
+  const existing = await findAuthUserByEmail(supabase, opts.signup.admin_email);
+  if (!existing?.id) return null;
+
+  const adminUserId = existing.id;
+  const fullName = `${opts.signup.admin_first_name} ${opts.signup.admin_surname}`.trim();
+
+  const { data: roleRow, error: roleLookupError } = await supabase
+    .from("user_roles")
+    .select("id")
+    .eq("user_id", adminUserId)
+    .eq("tenant_id", opts.tenantId)
+    .eq("role", "admin")
+    .maybeSingle();
+  if (roleLookupError) throw new Error(roleLookupError.message || "Could not look up admin role.");
+  if (!roleRow) {
+    const { error: roleErr } = await supabase.from("user_roles").insert({
+      user_id: adminUserId,
+      role: "admin",
+      tenant_id: opts.tenantId,
+    });
+    if (roleErr) throw new Error(roleErr.message || "Could not link admin role.");
+  }
+
+  const { data: profileRow, error: profileLookupError } = await supabase
+    .from("staff_profiles")
+    .select("user_id")
+    .eq("user_id", adminUserId)
+    .eq("tenant_id", opts.tenantId)
+    .maybeSingle();
+  if (profileLookupError) throw new Error(profileLookupError.message || "Could not look up staff profile.");
+  if (!profileRow) {
+    const { error: profileErr } = await supabase.from("staff_profiles").insert({
+      user_id: adminUserId,
+      tenant_id: opts.tenantId,
+      email: opts.signup.admin_email,
+      first_name: opts.signup.admin_first_name,
+      surname: opts.signup.admin_surname,
+      full_name: fullName,
+    });
+    if (profileErr) throw new Error(profileErr.message || "Could not link staff profile.");
+  }
+
+  return { adminUserId };
+}
+
 /** Free plan: create tenant + admin in one step with the password from the form. */
 export async function createTenantAndAdmin(
   supabase: SupabaseClient,
@@ -348,50 +483,6 @@ export function priceIdForTier(tier: SubscriptionTier): string | null {
   if (tier === "tier2") return (Deno.env.get("STRIPE_PRICE_TIER2") ?? "").trim() || null;
   if (tier === "tier3") return (Deno.env.get("STRIPE_PRICE_TIER3") ?? "").trim() || null;
   return null;
-}
-
-/**
- * Short-lived project JWT for post-checkout complete-paid-signup (gateway verify_jwt).
- * Requires edge secret JWT_SECRET = project JWT secret from API settings.
- * (Do not use SUPABASE_JWT_SECRET — the SUPABASE_ prefix is reserved and blocked for custom secrets.)
- */
-export async function mintCheckoutAccessToken(opts: {
-  sessionId: string;
-  adminEmail: string;
-  ttlSeconds?: number;
-}): Promise<string> {
-  const secret = (Deno.env.get("JWT_SECRET") ?? "").trim();
-  if (!secret) {
-    throw new Error(
-      "Missing JWT_SECRET. Set this edge secret to the project's JWT secret (API settings) so checkout can mint a short-lived access token.",
-    );
-  }
-
-  const { create, getNumericDate } = await import("https://deno.land/x/djwt@v3.0.2/mod.ts");
-  const key = await crypto.subtle.importKey(
-    "raw",
-    new TextEncoder().encode(secret),
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign"],
-  );
-
-  const ttl = opts.ttlSeconds && opts.ttlSeconds > 0 ? opts.ttlSeconds : 60 * 60 * 2;
-  return await create(
-    { alg: "HS256", typ: "JWT" },
-    {
-      // Claims the Supabase gateway accepts for verify_jwt
-      role: "authenticated",
-      iss: "supabase",
-      aud: "authenticated",
-      sub: `checkout:${opts.sessionId}`,
-      checkout_session_id: opts.sessionId,
-      admin_email: opts.adminEmail.toLowerCase(),
-      iat: getNumericDate(0),
-      exp: getNumericDate(ttl),
-    },
-    key,
-  );
 }
 
 export function tierFromPriceId(priceId: string): SubscriptionTier | null {

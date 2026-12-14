@@ -1,9 +1,9 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.3";
 import {
-  mintCheckoutAccessToken,
   parseCompanySignup,
   priceIdForTier,
+  stashCheckoutPassword,
   stripeRequest,
 } from "../_shared/stripeBilling.ts";
 import { normalizePlan, type SubscriptionTier } from "../_shared/subscriptionTiers.ts";
@@ -64,6 +64,25 @@ serve(async (req) => {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
+    if (!signup.admin_password || signup.admin_password.length < 8) {
+      return new Response(JSON.stringify({ error: "Temporary password must be at least 8 characters." }), {
+        status: 400,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? Deno.env.get("PROJECT_URL") ?? "";
+    const serviceKey =
+      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? Deno.env.get("SERVICE_ROLE_KEY") ?? "";
+    if (!supabaseUrl || !serviceKey) {
+      return new Response(JSON.stringify({ error: "Server configuration missing." }), {
+        status: 500,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+    const supabase = createClient(supabaseUrl, serviceKey, {
+      auth: { autoRefreshToken: false, persistSession: false },
+    });
 
     // Encode signup payload into Stripe metadata (Stripe limits each value to 500 chars)
     const meta: Record<string, string> = {
@@ -108,14 +127,11 @@ serve(async (req) => {
       throw new Error("Stripe did not return a checkout session.");
     }
 
-    // Short-lived JWT so SubscribeSuccess can call complete-paid-signup with verify_jwt on.
-    const accessToken = await mintCheckoutAccessToken({
-      sessionId,
-      adminEmail: signup.admin_email,
-    });
+    // Password stays server-side, keyed by the Checkout session. Never put it in Stripe metadata or the response.
+    await stashCheckoutPassword(supabase, sessionId, signup.admin_password);
 
     return new Response(
-      JSON.stringify({ ok: true, url: session.url, sessionId, accessToken }),
+      JSON.stringify({ ok: true, url: session.url, sessionId }),
       { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } },
     );
   } catch (error: unknown) {

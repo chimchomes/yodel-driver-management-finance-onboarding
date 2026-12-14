@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.3";
 import {
+  createAdminFromCheckoutStash,
   createTenant,
   signupFromStripeMetadata,
   tierFromPriceId,
@@ -133,14 +134,19 @@ serve(async (req) => {
             .eq("id", tenantId);
         }
       } else if (flow === "new_signup" || metaGet(session, "company_name")) {
-        // Idempotency: skip if subscription already linked
+        const meta = (session.metadata || {}) as Record<string, string>;
+        const signup = signupFromStripeMetadata(meta);
+        let tenantId = "";
+
+        // Idempotency: reuse the company if this subscription is already linked.
         if (subscriptionId) {
           const { data: existing } = await supabase
             .from("tenants")
             .select("id, stripe_customer_id")
             .eq("stripe_subscription_id", subscriptionId)
             .maybeSingle();
-          if (existing) {
+          if (existing?.id) {
+            tenantId = existing.id;
             if (!existing.stripe_customer_id && customerId) {
               await supabase
                 .from("tenants")
@@ -150,25 +156,42 @@ serve(async (req) => {
                 })
                 .eq("id", existing.id);
             }
-            return new Response(JSON.stringify({ received: true, skipped: "already_created" }), {
-              status: 200,
-              headers: { ...corsHeaders, "Content-Type": "application/json" },
-            });
           }
         }
 
-        // Create company only. Admin auth user is created on /subscribe/success
-        // when the subscriber sets the initial password on screen.
-        const meta = (session.metadata || {}) as Record<string, string>;
-        const signup = signupFromStripeMetadata(meta);
-        if (signup) {
-          await createTenant(supabase, {
+        if (!tenantId && signup) {
+          const signupTier = normalizePlan(metaGet(session, "tier"));
+          if (signupTier !== "tier2" && signupTier !== "tier3") {
+            console.error("stripe-webhook: signup tier is not tier2 or tier3; company not created");
+          } else {
+            const created = await createTenant(supabase, {
+              signup,
+              plan: signupTier,
+              stripeCustomerId: customerId || null,
+              stripeSubscriptionId: subscriptionId || null,
+              subscriptionStatus: "active",
+            });
+            tenantId = created.tenantId;
+          }
+        }
+
+        if (!tenantId) {
+          console.error("stripe-webhook: company was not created; admin user not created");
+        } else if (!signup) {
+          console.error("stripe-webhook: signup metadata missing; admin user not created");
+        } else {
+          const sessionId = typeof session.id === "string" ? session.id.trim() : "";
+          const provisioned = await createAdminFromCheckoutStash(supabase, {
+            tenantId,
             signup,
-            plan: tier === "free" ? "tier2" : tier,
-            stripeCustomerId: customerId || null,
-            stripeSubscriptionId: subscriptionId || null,
-            subscriptionStatus: "active",
+            sessionId,
           });
+          if (provisioned === "missing_password") {
+            console.error(
+              "stripe-webhook: checkout password stash missing or unusable; admin user not created",
+              sessionId || "(no session id)",
+            );
+          }
         }
       }
     }

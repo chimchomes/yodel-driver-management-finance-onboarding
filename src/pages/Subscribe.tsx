@@ -119,20 +119,8 @@ export default function Subscribe() {
       if (error) throw error;
       if (data?.error) throw new Error(data.error);
       if (!data?.url) throw new Error("No checkout URL returned.");
-      if (!data?.accessToken || typeof data.accessToken !== "string") {
-        throw new Error("Checkout did not return an access token. Check JWT_SECRET is set on Edge Function secrets.");
-      }
-      // Password + short-lived JWT for complete-paid-signup (never send password in Stripe metadata).
       try {
-        sessionStorage.setItem(
-          "paid_signup_admin",
-          JSON.stringify({
-            admin_email: form.admin_email.trim(),
-            admin_password: form.admin_password,
-            access_token: data.accessToken,
-            session_id: typeof data.sessionId === "string" ? data.sessionId : "",
-          }),
-        );
+        sessionStorage.removeItem("paid_signup_admin");
       } catch {
         /* ignore quota / private mode */
       }
